@@ -3,7 +3,7 @@ component MenuButton inherits Rectangle {
     callback clicked;
 
     width: 390px;
-    height: 58px;
+    height: 54px;
     background: area.has-hover ? #ffe600 : #ffcc00;
     border-radius: 14px;
     border-width: 4px;
@@ -12,8 +12,9 @@ component MenuButton inherits Rectangle {
     Text {
         text: root.label;
         color: #1a1100;
-        font-size: 23px;
+        font-size: 21px;
         font-weight: 800;
+        overflow: elide;
     }
 
     area := TouchArea {
@@ -44,7 +45,6 @@ component EpisodeTile inherits Rectangle {
         image-fit: cover;
     }
 
-    // Nummer-Schild links über dem Bild
     Rectangle {
         x: 10px; y: 98px;
         width: 40px; height: 32px;
@@ -60,7 +60,6 @@ component EpisodeTile inherits Rectangle {
         }
     }
 
-    // Weißes Titel-Schild unten
     Rectangle {
         x: 6px; y: 140px;
         width: 238px; height: 34px;
@@ -86,14 +85,23 @@ export component MainWindow inherits Window {
     full-screen: root.menu_fullscreen;
 
     in-out property <bool> menu_fullscreen: true;
-    // 0 = Serien-Startseite, 1 = Piggy Tales Staffeln, 2 = Toons Staffeln, 3 = Folgen-Ansicht, 4 = Optionen
+    // 0 = Hauptmenü, 1 = Serien-Auswahl, 2 = Piggy Tales Staffeln, 3 = Toons Staffeln,
+    // 4 = Stella/Blues Staffeln, 5 = Kinofilme, 6 = Folgen-Ansicht,
+    // 7 = Charakter-Buch, 8 = Minispiele-Auswahl, 9 = Spiel 1 (Golden Egg),
+    // 10 = Spiel 2 (Greifautomat), 11 = Optionen & Audio
     in-out property <int> screen_mode: 0;
-    // Kategorie-ID: 1..4 = Piggy Tales S1-S4, 11..13 = Toons S1-S3, 20 = Bonus/Extras
+
+    // Kategorien: 1..4 = Piggy Tales, 11..13 = Toons, 14..15 = Stella, 16 = Blues, 20 = Extras, 30 = Filme
     in-out property <int> active_category: 1;
     in-out property <int> sub_page: 0;
     in-out property <bool> start_fullscreen: true;
-    in-out property <bool> music_enabled: true;
 
+    // Audio-Eigenschaften
+    in-out property <string> current_track_name: "Standard";
+    in-out property <int> menu_volume: 100;
+    in-out property <int> video_volume: 100;
+
+    // Episoden-Kacheln
     in-out property <string> title1: "Folge 1";
     in-out property <string> title2: "Folge 2";
     in-out property <string> title3: "Folge 3";
@@ -106,6 +114,31 @@ export component MainWindow inherits Window {
     in-out property <image> img4;
     in-out property <image> img5;
 
+    // Charakter-Buch Eigenschaften
+    in-out property <int> char_index: 0;
+    in-out property <int> char_total: 8;
+    in-out property <string> char_name: "Minion Pig";
+    in-out property <string> char_origin: "Piggy Island";
+    in-out property <string> char_role: "Allrounder & Bauarbeiter";
+    in-out property <string> char_bio: "";
+    in-out property <image> char_img;
+
+    // Minispiel 1: Goldenes Ei
+    in-out property <length> egg_x: 500px;
+    in-out property <length> egg_y: 300px;
+    in-out property <bool> egg_found: false;
+    in-out property <int> egg_score: 0;
+
+    // Minispiel 2: Greifautomat
+    in-out property <length> claw_x: 550px;
+    in-out property <length> claw_y: 130px;
+    // 0 = Bereit, 1 = Fährt runter, 2 = Fährt hoch, 3 = Gewinn anzeigen
+    in-out property <int> claw_state: 0;
+    in-out property <string> prize_name: "";
+    in-out property <string> prize_tip: "";
+    in-out property <int> prize_cat: 1;
+    in-out property <int> prize_ep: 1;
+
     property <int> max_episodes: active_category == 1 ? 31 :
                                  active_category == 2 ? 26 :
                                  active_category == 3 ? 34 :
@@ -113,134 +146,183 @@ export component MainWindow inherits Window {
                                  active_category == 11 ? 52 :
                                  active_category == 12 ? 26 :
                                  active_category == 13 ? 26 :
-                                 active_category == 20 ? 15 : 0;
+                                 active_category == 14 ? 13 :
+                                 active_category == 15 ? 13 :
+                                 active_category == 16 ? 30 :
+                                 active_category == 20 ? 70 :
+                                 active_category == 30 ? 3 : 0;
 
     property <int> max_sub_page: Math.floor((max_episodes - 1) / 5);
 
-    callback play_episode(int, int, bool);
-    callback play_all(int, int, bool);
-    callback play_random(bool);
+    callback play_episode(int, int, bool, int);
+    callback play_all(int, int, bool, int);
+    callback play_random(bool, int);
     callback load_page(int, int);
-    callback toggle_music(bool);
+    callback load_character(int);
+    callback new_egg_round();
+    callback roll_claw_prize();
+    callback next_track();
+    callback change_menu_volume(int);
     callback quit_app();
 
-    // ==========================================
-    // STARTSEITE 0: SERIEN-AUSWAHL
-    // ==========================================
-    if screen_mode == 0 : Rectangle {
-        width: 100%; height: 100%;
-        Image {
-            source: @image-url("assets/hintergrund.jpg");
-            width: 100%; height: 100%; image-fit: fill;
+    // Animationstimer für den Greifautomaten
+    Timer {
+        interval: 25ms;
+        running: screen_mode == 10 && (claw_state == 1 || claw_state == 2);
+        triggered => {
+            if (claw_state == 1) {
+                claw_y += 14px;
+                if (claw_y >= 430px) {
+                    claw_state = 2;
+                    root.roll_claw_prize();
+                }
+            } else if (claw_state == 2) {
+                claw_y -= 14px;
+                if (claw_y <= 130px) {
+                    claw_y = 130px;
+                    claw_state = 3;
+                }
+            }
         }
-
-        MenuButton { x: 750px; y: 120px; label: "Piggy Tales (Staffel 1–4)"; clicked => { screen_mode = 1; } }
-        MenuButton { x: 750px; y: 200px; label: "Angry Birds Toons (Staffel 1–3)"; clicked => { screen_mode = 2; } }
-        MenuButton { x: 750px; y: 280px; label: "Bonus & Extras"; clicked => { active_category = 20; sub_page = 0; screen_mode = 3; root.load_page(20, 0); } }
-        MenuButton { x: 750px; y: 360px; label: "Zufalls-Folge starten"; clicked => { root.play_random(root.start_fullscreen); } }
-        MenuButton { x: 750px; y: 460px; label: "Optionen"; clicked => { screen_mode = 4; } }
-        MenuButton { x: 750px; y: 540px; label: "Beenden"; clicked => { root.quit_app(); } }
     }
 
     // ==========================================
-    // SEITE 1: PIGGY TALES STAFFEL-AUSWAHL
+    // STARTSEITE 0: HAUPTMENÜ (8 BUTTONS)
+    // ==========================================
+    if screen_mode == 0 : Rectangle {
+        width: 100%; height: 100%;
+        Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
+
+        MenuButton { x: 750px; y: 80px; label: "Serien (Piggy Tales, Toons...)"; clicked => { screen_mode = 1; } }
+        MenuButton { x: 750px; y: 150px; label: "Kinofilme (Angry Birds 1–3)"; clicked => { active_category = 30; sub_page = 0; screen_mode = 6; root.load_page(30, 0); } }
+        MenuButton { x: 750px; y: 220px; label: "Bonus & Extras (70 Plätze)"; clicked => { active_category = 20; sub_page = 0; screen_mode = 6; root.load_page(20, 0); } }
+        MenuButton { x: 750px; y: 290px; label: "Charakter-Buch"; clicked => { char_index = 0; screen_mode = 7; root.load_character(0); } }
+        MenuButton { x: 750px; y: 360px; label: "Minispiele"; clicked => { screen_mode = 8; } }
+        MenuButton { x: 750px; y: 430px; label: "Zufalls-Folge starten"; clicked => { root.play_random(root.start_fullscreen, root.video_volume); } }
+        MenuButton { x: 750px; y: 500px; label: "Optionen & Audio"; clicked => { screen_mode = 11; } }
+        MenuButton { x: 750px; y: 570px; label: "Beenden"; clicked => { root.quit_app(); } }
+    }
+
+    // ==========================================
+    // SEITE 1: SERIEN-ÜBERSICHT
     // ==========================================
     if screen_mode == 1 : Rectangle {
         width: 100%; height: 100%;
         Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
 
-        MenuButton { x: 750px; y: 130px; label: "Staffel 1 (31 Folgen)"; clicked => { active_category = 1; sub_page = 0; screen_mode = 3; root.load_page(1, 0); } }
-        MenuButton { x: 750px; y: 210px; label: "Staffel 2: Pigs at Work (26)"; clicked => { active_category = 2; sub_page = 0; screen_mode = 3; root.load_page(2, 0); } }
-        MenuButton { x: 750px; y: 290px; label: "Staffel 3: Third Act (34)"; clicked => { active_category = 3; sub_page = 0; screen_mode = 3; root.load_page(3, 0); } }
-        MenuButton { x: 750px; y: 370px; label: "Staffel 4: 4th Street (30)"; clicked => { active_category = 4; sub_page = 0; screen_mode = 3; root.load_page(4, 0); } }
-        MenuButton { x: 750px; y: 490px; label: "← Serien-Auswahl"; clicked => { screen_mode = 0; } }
+        MenuButton { x: 750px; y: 130px; label: "Piggy Tales (Staffel 1–4)"; clicked => { screen_mode = 2; } }
+        MenuButton { x: 750px; y: 210px; label: "Angry Birds Toons (Staffel 1–3)"; clicked => { screen_mode = 3; } }
+        MenuButton { x: 750px; y: 290px; label: "Angry Birds Stella (Staffel 1–2)"; clicked => { screen_mode = 4; } }
+        MenuButton { x: 750px; y: 370px; label: "Angry Birds Blues (30 Folgen)"; clicked => { active_category = 16; sub_page = 0; screen_mode = 6; root.load_page(16, 0); } }
+        MenuButton { x: 750px; y: 490px; label: "← Hauptmenü"; clicked => { screen_mode = 0; } }
     }
 
     // ==========================================
-    // SEITE 2: ANGRY BIRDS TOONS STAFFEL-AUSWAHL
+    // SEITE 2: PIGGY TALES STAFFELN
     // ==========================================
     if screen_mode == 2 : Rectangle {
         width: 100%; height: 100%;
         Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
 
-        MenuButton { x: 750px; y: 150px; label: "Toons Staffel 1 (52 Folgen)"; clicked => { active_category = 11; sub_page = 0; screen_mode = 3; root.load_page(11, 0); } }
-        MenuButton { x: 750px; y: 230px; label: "Toons Staffel 2 (26 Folgen)"; clicked => { active_category = 12; sub_page = 0; screen_mode = 3; root.load_page(12, 0); } }
-        MenuButton { x: 750px; y: 310px; label: "Toons Staffel 3 (26 Folgen)"; clicked => { active_category = 13; sub_page = 0; screen_mode = 3; root.load_page(13, 0); } }
-        MenuButton { x: 750px; y: 450px; label: "← Serien-Auswahl"; clicked => { screen_mode = 0; } }
+        MenuButton { x: 750px; y: 130px; label: "Staffel 1 (31 Folgen)"; clicked => { active_category = 1; sub_page = 0; screen_mode = 6; root.load_page(1, 0); } }
+        MenuButton { x: 750px; y: 210px; label: "Staffel 2: Pigs at Work (26)"; clicked => { active_category = 2; sub_page = 0; screen_mode = 6; root.load_page(2, 0); } }
+        MenuButton { x: 750px; y: 290px; label: "Staffel 3: Third Act (34)"; clicked => { active_category = 3; sub_page = 0; screen_mode = 6; root.load_page(3, 0); } }
+        MenuButton { x: 750px; y: 370px; label: "Staffel 4: 4th Street (30)"; clicked => { active_category = 4; sub_page = 0; screen_mode = 6; root.load_page(4, 0); } }
+        MenuButton { x: 750px; y: 490px; label: "← Serien-Auswahl"; clicked => { screen_mode = 1; } }
     }
 
     // ==========================================
-    // SEITE 3: EPISODEN-AUSWAHL (5ER-LAYOUT)
+    // SEITE 3: TOONS STAFFELN
     // ==========================================
     if screen_mode == 3 : Rectangle {
         width: 100%; height: 100%;
         Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
 
-        Text {
-            x: 110px; y: 35px;
-            text: active_category == 1 ? "PIGGY TALES - STAFFEL 1" :
-                  active_category == 2 ? "PIGGY TALES - STAFFEL 2" :
-                  active_category == 3 ? "PIGGY TALES - STAFFEL 3" :
-                  active_category == 4 ? "PIGGY TALES - STAFFEL 4" :
-                  active_category == 11 ? "ANGRY BIRDS TOONS - STAFFEL 1" :
-                  active_category == 12 ? "ANGRY BIRDS TOONS - STAFFEL 2" :
-                  active_category == 13 ? "ANGRY BIRDS TOONS - STAFFEL 3" : "BONUS & EXTRAS";
-            color: white; font-size: 32px; font-weight: 900;
-        }
-
-        MenuButton {
-            x: 930px; y: 30px; width: 240px; height: 50px;
-            label: "PLAY ALL";
-            clicked => { root.play_all(root.active_category, root.max_episodes, root.start_fullscreen); }
-        }
-
-        // --- OBERE REIHE (2 Kacheln) ---
-        EpisodeTile {
-            x: 420px; y: 120px;
-            ep_num: (sub_page * 5) + 1; max_eps: root.max_episodes;
-            ep_title: root.title1; thumbnail: root.img1;
-            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
-        }
-        EpisodeTile {
-            x: 710px; y: 120px;
-            ep_num: (sub_page * 5) + 2; max_eps: root.max_episodes;
-            ep_title: root.title2; thumbnail: root.img2;
-            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
-        }
-
-        // --- UNTERE REIHE (3 Kacheln) ---
-        EpisodeTile {
-            x: 280px; y: 330px;
-            ep_num: (sub_page * 5) + 3; max_eps: root.max_episodes;
-            ep_title: root.title3; thumbnail: root.img3;
-            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
-        }
-        EpisodeTile {
-            x: 565px; y: 330px;
-            ep_num: (sub_page * 5) + 4; max_eps: root.max_episodes;
-            ep_title: root.title4; thumbnail: root.img4;
-            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
-        }
-        EpisodeTile {
-            x: 850px; y: 330px;
-            ep_num: (sub_page * 5) + 5; max_eps: root.max_episodes;
-            ep_title: root.title5; thumbnail: root.img5;
-            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
-        }
-
-        // --- UNTERE STEUERUNG ---
-        MenuButton {
-            x: 440px; y: 575px; width: 100px; height: 55px;
-            visible: sub_page > 0;
-            label: "«";
-            clicked => { sub_page -= 1; root.load_page(root.active_category, root.sub_page); }
-        }
-
-        MenuButton {
-            x: 570px; y: 575px; width: 160px; height: 55px;
-            label: "Zurück";
-            clicked => {
-screen_mode = active_category <= 4 ? 1 : active_category <= 13 ? 2 : 0;
+        MenuButton { x: 750px; y: 150px; label: "Toons Staffel 1 (52 Folgen)"; clicked => { active_category = 11; sub_page = 0; screen_mode = 6; root.load_page(11, 0); } }
+MenuButton { x: 750px; y: 230px; label: "Toons Staffel 2 (26 Folgen)"; clicked => { active_category = 12; sub_page = 0; screen_mode = 6; root.load_page(12, 0); } }
+MenuButton { x: 750px; y: 310px; label: "Toons Staffel 3 (26 Folgen)"; clicked => { active_category = 13; sub_page = 0; screen_mode = 6; root.load_page(13, 0); } }
+MenuButton { x: 750px; y: 450px; label: "← Serien-Auswahl"; clicked => { screen_mode = 1; } }
+}
+// ==========================================
+// SEITE 4: STELLA STAFFELN
+// ==========================================
+if screen_mode == 4 : Rectangle {
+width: 100%; height: 100%;
+Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
+MenuButton { x: 750px; y: 180px; label: "Stella Staffel 1 (13 Folgen)"; clicked => { active_category = 14; sub_page = 0; screen_mode = 6; root.load_page(14, 0); } }
+MenuButton { x: 750px; y: 260px; label: "Stella Staffel 2 (13 Folgen)"; clicked => { active_category = 15; sub_page = 0; screen_mode = 6; root.load_page(15, 0); } }
+MenuButton { x: 750px; y: 400px; label: "← Serien-Auswahl"; clicked => { screen_mode = 1; } }
+}
+// ==========================================
+// SEITE 6: EPISODEN- & FILME-AUSWAHL (5ER-LAYOUT)
+// ==========================================
+if screen_mode == 6 : Rectangle {
+width: 100%; height: 100%;
+Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
+Text {
+x: 110px; y: 35px;
+text: active_category == 1 ? "PIGGY TALES - STAFFEL 1" :
+active_category == 2 ? "PIGGY TALES - STAFFEL 2" :
+active_category == 3 ? "PIGGY TALES - STAFFEL 3" :
+active_category == 4 ? "PIGGY TALES - STAFFEL 4" :
+active_category == 11 ? "ANGRY BIRDS TOONS - STAFFEL 1" :
+active_category == 12 ? "ANGRY BIRDS TOONS - STAFFEL 2" :
+active_category == 13 ? "ANGRY BIRDS TOONS - STAFFEL 3" :
+active_category == 14 ? "ANGRY BIRDS STELLA - STAFFEL 1" :
+active_category == 15 ? "ANGRY BIRDS STELLA - STAFFEL 2" :
+active_category == 16 ? "ANGRY BIRDS BLUES" :
+active_category == 30 ? "ANGRY BIRDS KINOFILME" : "BONUS & EXTRAS";
+color: white; font-size: 32px; font-weight: 900;
+}
+MenuButton {
+x: 930px; y: 30px; width: 240px; height: 50px;
+label: "PLAY ALL";
+clicked => { root.play_all(root.active_category, root.max_episodes, root.start_fullscreen, root.video_volume); }
+}
+EpisodeTile {
+x: 420px; y: 120px;
+ep_num: (sub_page * 5) + 1; max_eps: root.max_episodes;
+ep_title: root.title1; thumbnail: root.img1;
+clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen, root.video_volume); }
+}
+EpisodeTile {
+x: 710px; y: 120px;
+ep_num: (sub_page * 5) + 2; max_eps: root.max_episodes;
+ep_title: root.title2; thumbnail: root.img2;
+clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen, root.video_volume); }
+}
+EpisodeTile {
+x: 280px; y: 330px;
+ep_num: (sub_page * 5) + 3; max_eps: root.max_episodes;
+ep_title: root.title3; thumbnail: root.img3;
+clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen, root.video_volume); }
+}
+EpisodeTile {
+x: 565px; y: 330px;
+ep_num: (sub_page * 5) + 4; max_eps: root.max_episodes;
+ep_title: root.title4; thumbnail: root.img4;
+clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen, root.video_volume); }
+}
+EpisodeTile {
+x: 850px; y: 330px;
+ep_num: (sub_page * 5) + 5; max_eps: root.max_episodes;
+ep_title: root.title5; thumbnail: root.img5;
+clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen, root.video_volume); }
+}
+MenuButton {
+x: 440px; y: 575px; width: 100px; height: 55px;
+visible: sub_page > 0;
+label: "«";
+clicked => { sub_page -= 1; root.load_page(root.active_category, root.sub_page); }
+}
+MenuButton {
+x: 570px; y: 575px; width: 160px; height: 55px;
+label: "Zurück";
+clicked => {
+screen_mode = active_category <= 4 ? 2 :
+active_category <= 13 ? 3 :
+active_category <= 15 ? 4 :
+active_category == 16 ? 1 : 0;
 }
 }
 MenuButton {
@@ -256,30 +338,289 @@ color: white; font-size: 24px; font-weight: 800;
 }
 }
 // ==========================================
-// SEITE 4: OPTIONEN
+// SEITE 7: CHARAKTER-BUCH (LEXIKON)
 // ==========================================
-if screen_mode == 4 : Rectangle {
+if screen_mode == 7 : Rectangle {
+width: 100%; height: 100%;
+background: #2b1d0e;
+Text { x: 110px; y: 30px; text: "Piggy Island – Charakter-Buch"; color: #ffcc00; font-size: 36px; font-weight: 900; }
+// Buch-Seite (helles Pergament-Design)
+Rectangle {
+x: 110px; y: 95px;
+width: 1060px; height: 450px;
+background: #fdf6e3;
+border-radius: 18px;
+border-width: 6px;
+border-color: #8c5828;
+// Bild-Rahmen links im Buch
+Rectangle {
+x: 35px; y: 35px;
+width: 340px; height: 380px;
+background: #e6d8b5;
+border-radius: 12px;
+border-width: 3px;
+border-color: #8c5828;
+Image {
+width: 100%; height: 100%;
+source: root.char_img;
+image-fit: contain;
+}
+}
+// Steckbrief-Daten rechts im Buch
+Text { x: 410px; y: 35px; text: root.char_name; color: #2b1d0e; font-size: 38px; font-weight: 900; }
+Text { x: 410px; y: 95px; text: "Herkunft: " + root.char_origin; color: #5c3a1a; font-size: 22px; font-weight: 800; }
+Text { x: 410px; y: 135px; text: "Aufgabe / Rolle: " + root.char_role; color: #5c3a1a; font-size: 22px; font-weight: 800; }
+Rectangle { x: 410px; y: 180px; width: 610px; height: 3px; background: #c9b589; }
+Text {
+x: 410px; y: 200px;
+width: 610px; height: 210px;
+text: root.char_bio;
+color: #2b1d0e;
+font-size: 20px;
+wrap: word-wrap;
+}
+}
+// Blätter-Steuerung unten
+MenuButton {
+x: 360px; y: 575px; width: 140px; height: 55px;
+visible: char_index > 0;
+label: "« Zurück";
+clicked => { char_index -= 1; root.load_character(char_index); }
+}
+MenuButton {
+x: 530px; y: 575px; width: 200px; height: 55px;
+label: "Hauptmenü";
+clicked => { screen_mode = 0; }
+}
+MenuButton {
+x: 760px; y: 575px; width: 140px; height: 55px;
+visible: char_index + 1 < char_total;
+label: "Weiter »";
+clicked => { char_index += 1; root.load_character(char_index); }
+}
+Text {
+x: 980px; y: 590px;
+text: "Seite " + (char_index + 1) + " / " + char_total;
+color: white; font-size: 22px; font-weight: 800;
+}
+}
+// ==========================================
+// SEITE 8: MINISPIELE-AUSWAHL
+// ==========================================
+if screen_mode == 8 : Rectangle {
+width: 100%; height: 100%;
+Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
+Text { x: 110px; y: 40px; text: "Minispiele"; color: white; font-size: 40px; font-weight: 900; }
+MenuButton {
+x: 720px; y: 160px; width: 440px;
+label: "1. Finde das Goldene Ei!";
+clicked => { egg_found = false; screen_mode = 9; root.new_egg_round(); }
+}
+MenuButton {
+x: 720px; y: 245px; width: 440px;
+label: "2. Schweine-Greifautomat";
+clicked => { claw_state = 0; claw_x = 550px; claw_y = 130px; screen_mode = 10; }
+}
+MenuButton {
+x: 720px; y: 330px; width: 440px;
+label: "3. Minispiel 3 (Kommt noch!)";
+clicked => { }
+}
+MenuButton {
+x: 720px; y: 460px; width: 440px;
+label: "← Hauptmenü";
+clicked => { screen_mode = 0; }
+}
+}
+// ==========================================
+// SEITE 9: MINISPIEL 1 – FINDE DAS GOLDENE EI
+// ==========================================
+if screen_mode == 9 : Rectangle {
+width: 100%; height: 100%;
+background: #2e6927;
+Text { x: 110px; y: 30px; text: "Finde das versteckte Goldene Ei!"; color: white; font-size: 32px; font-weight: 900; }
+Text { x: 950px; y: 35px; text: "Gefunden: " + egg_score; color: #ffe600; font-size: 28px; font-weight: 900; }
+// Spielfeld mit vielen Ablenkungs-Schweinen
+Rectangle {
+x: 110px; y: 90px;
+width: 1060px; height: 470px;
+background: #3d8534;
+border-radius: 16px;
+border-width: 4px;
+border-color: #193b15;
+// Dekorative Schweine-Köpfe als Ablenkung
+for pig_pos in [
+{ px: 80px, py: 60px }, { px: 280px, py: 120px }, { px: 520px, py: 50px },
+{ px: 780px, py: 90px }, { px: 920px, py: 210px }, { px: 140px, py: 290px },
+{ px: 390px, py: 340px }, { px: 650px, py: 280px }, { px: 860px, py: 360px },
+{ px: 220px, py: 200px }, { px: 500px, py: 190px }, { px: 730px, py: 180px }
+] : Rectangle {
+x: pig_pos.px; y: pig_pos.py;
+width: 64px; height: 64px;
+background: #7ed957;
+border-radius: 32px;
+border-width: 3px;
+border-color: #2c5e1a;
+Text { text: "🐷"; font-size: 32px; }
+}
+// Das versteckte kleine Goldene Ei!
+Rectangle {
+x: root.egg_x;
+y: root.egg_y;
+width: egg_found ? 56px : 26px;
+height: egg_found ? 70px : 32px;
+background: #ffd700;
+border-radius: 16px;
+border-width: 2px;
+border-color: #b8860b;
+TouchArea {
+clicked => {
+if (!egg_found) {
+egg_found = true;
+egg_score += 1;
+}
+}
+}
+}
+// Gewinn-Banner
+if egg_found : Rectangle {
+x: 280px; y: 150px;
+width: 500px; height: 170px;
+background: #1a1100;
+border-radius: 16px;
+border-width: 4px;
+border-color: #ffe600;
+Text { y: 25px; text: "GEWONNEN! Du hast das Goldene Ei gefunden!"; color: #ffe600; font-size: 22px; font-weight: 800; }
+MenuButton {
+x: 130px; y: 85px; width: 240px; height: 55px;
+label: "Nächste Runde";
+clicked => { egg_found = false; root.new_egg_round(); }
+}
+}
+}
+MenuButton { x: 110px; y: 580px; width: 240px; height: 55px; label: "← Minispiele"; clicked => { screen_mode = 8; } }
+}
+// ==========================================
+// SEITE 10: MINISPIEL 2 – SCHWEINE-GREIFAUTOMAT
+// ==========================================
+if screen_mode == 10 : Rectangle {
+width: 100%; height: 100%;
+background: #1b2838;
+Text { x: 110px; y: 30px; text: "Schweine-Greifautomat"; color: #ffe600; font-size: 34px; font-weight: 900; }
+// Automaten-Gehäuse
+Rectangle {
+x: 160px; y: 90px;
+width: 960px; height: 450px;
+background: #2a475e;
+border-radius: 16px;
+border-width: 6px;
+border-color: #66c0f4;
+// Obere Schiene
+Rectangle { x: 20px; y: 30px; width: 920px; height: 12px; background: #171a21; }
+// Greifarm-Seil
+Rectangle {
+x: root.claw_x + 26px;
+y: 40px;
+width: 8px;
+height: root.claw_y - 40px;
+background: #cccccc;
+}
+// Greifer-Kralle
+Rectangle {
+x: root.claw_x;
+y: root.claw_y;
+width: 60px; height: 40px;
+background: #ffcc00;
+border-radius: 8px;
+border-width: 3px;
+border-color: #2b1d00;
+Text { text: "🦾"; font-size: 24px; }
+}
+// Schweine-Pool unten im Automaten
+Rectangle {
+x: 20px; y: 370px;
+width: 920px; height: 60px;
+background: #3d8534;
+border-radius: 10px;
+Text { text: "🐷 👨‍🍳 👷 👑 🐦 🐤 💣 🐷"; font-size: 34px; }
+}
+// Gewinn-Anzeige mit Episoden-Vorschlag!
+if claw_state == 3 : Rectangle {
+x: 180px; y: 90px;
+width: 600px; height: 260px;
+background: #171a21;
+border-radius: 16px;
+border-width: 4px;
+border-color: #ffe600;
+Text { y: 20px; text: "DU HAST GEWONNEN: " + root.prize_name + "!"; color: #ffe600; font-size: 25px; font-weight: 900; }
+Text { y: 65px; text: root.prize_tip; color: white; font-size: 19px; }
+MenuButton {
+x: 40px; y: 130px; width: 250px; height: 55px;
+label: "Folge starten ▶";
+clicked => { root.play_episode(root.prize_cat, root.prize_ep, root.start_fullscreen, root.video_volume); }
+}
+MenuButton {
+x: 310px; y: 130px; width: 250px; height: 55px;
+label: "Nochmal greifen";
+clicked => { claw_state = 0; }
+}
+}
+}
+// Automaten-Steuerung unten
+MenuButton { x: 160px; y: 565px; width: 200px; height: 58px; label: "← Minispiele"; clicked => { screen_mode = 8; } }
+MenuButton {
+x: 410px; y: 565px; width: 160px; height: 58px; label: "◀ Links";
+clicked => { if (claw_state == 0 && claw_x > 60px) { claw_x -= 70px; } }
+}
+MenuButton {
+x: 590px; y: 565px; width: 220px; height: 58px; label: "GREIFEN! ▼";
+clicked => { if (claw_state == 0) { claw_state = 1; } }
+}
+MenuButton {
+x: 830px; y: 565px; width: 160px; height: 58px; label: "Rechts ▶";
+clicked => { if (claw_state == 0 && claw_x < 820px) { claw_x += 70px; } }
+}
+}
+// ==========================================
+// SEITE 11: OPTIONEN & AUDIO
+// ==========================================
+if screen_mode == 11 : Rectangle {
 width: 100%; height: 100%;
 background: #1b3b1a;
-Text { x: 110px; y: 40px; text: "Einstellungen / Optionen"; color: white; font-size: 38px; font-weight: 800; }
+Text { x: 110px; y: 35px; text: "Einstellungen & Audio"; color: white; font-size: 38px; font-weight: 800; }
 MenuButton {
-x: 110px; y: 140px; width: 520px;
+x: 110px; y: 115px; width: 520px;
 label: root.menu_fullscreen ? "Menü-Vollbild: AN" : "Menü-Vollbild: AUS (Fenster)";
 clicked => { root.menu_fullscreen = !root.menu_fullscreen; }
 }
 MenuButton {
-x: 110px; y: 220px; width: 520px;
+x: 110px; y: 190px; width: 520px;
 label: root.start_fullscreen ? "Video-Vollbild: AN" : "Video-Vollbild: AUS";
 clicked => { root.start_fullscreen = !root.start_fullscreen; }
 }
 MenuButton {
-x: 110px; y: 300px; width: 520px;
-label: root.music_enabled ? "Menü-Musik (musik.mp3): AN" : "Menü-Musik (musik.mp3): AUS";
-clicked => {
-root.music_enabled = !root.music_enabled;
-root.toggle_music(root.music_enabled);
+x: 110px; y: 275px; width: 650px;
+label: "Menü-Musik: " + root.current_track_name + " (Wechseln)";
+clicked => { root.next_track(); }
 }
+Text { x: 110px; y: 365px; text: "Menü-Musik Lautstärke: " + root.menu_volume + "%"; color: white; font-size: 24px; font-weight: 800; }
+MenuButton {
+x: 490px; y: 350px; width: 80px; height: 50px; label: "-";
+clicked => { if (root.menu_volume > 0) { root.menu_volume -= 10; root.change_menu_volume(root.menu_volume); } }
 }
-MenuButton { x: 110px; y: 520px; width: 250px; label: "← Hauptmenü"; clicked => { screen_mode = 0; } }
+MenuButton {
+x: 585px; y: 350px; width: 80px; height: 50px; label: "+";
+clicked => { if (root.menu_volume < 100) { root.menu_volume += 10; root.change_menu_volume(root.menu_volume); } }
+}
+Text { x: 110px; y: 440px; text: "Folgen-Lautstärke (VLC): " + root.video_volume + "%"; color: white; font-size: 24px; font-weight: 800; }
+MenuButton {
+x: 490px; y: 425px; width: 80px; height: 50px; label: "-";
+clicked => { if (root.video_volume > 0) { root.video_volume -= 10; } }
+}
+MenuButton {
+x: 585px; y: 425px; width: 80px; height: 50px; label: "+";
+clicked => { if (root.video_volume < 100) { root.video_volume += 10; } }
+}
+MenuButton { x: 110px; y: 550px; width: 250px; label: "← Hauptmenü"; clicked => { screen_mode = 0; } }
 }
 }
