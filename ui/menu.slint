@@ -21,28 +21,38 @@ component MenuButton inherits Rectangle {
     }
 }
 
-// Eine einzelne Folgen-Kachel im Original-Stil
 component EpisodeTile inherits Rectangle {
     in property <int> ep_num;
     in property <int> max_eps;
+    in property <string> ep_title;
+    in property <image> thumbnail;
     callback clicked(int);
 
-    // Blendet die Kachel automatisch aus, wenn die Staffel zu Ende ist (z. B. ab Folge 32)
     visible: ep_num <= max_eps;
 
     width: 260px;
-    height: 175px;
+    height: 185px;
     background: area.has-hover ? #3b6e38 : #244a22;
     border-radius: 14px;
     border-width: area.has-hover ? 5px : 3px;
     border-color: area.has-hover ? #ffe600 : #162e15;
 
-    // Nummer-Schild links unten wie auf der DVD
+    // Vorschaubild der Folge (füllt den oberen Bereich)
+    Image {
+        x: 6px;
+        y: 6px;
+        width: 248px;
+        height: 135px;
+        source: root.thumbnail;
+        image-fit: cover;
+    }
+
+    // Nummer-Schild links über dem Bild
     Rectangle {
         x: 10px;
-        y: 120px;
-        width: 45px;
-        height: 40px;
+        y: 102px;
+        width: 40px;
+        height: 34px;
         background: #ffcc00;
         border-radius: 8px;
         border-width: 2px;
@@ -50,18 +60,27 @@ component EpisodeTile inherits Rectangle {
         Text {
             text: root.ep_num;
             color: #1a1100;
-            font-size: 20px;
+            font-size: 18px;
             font-weight: 900;
         }
     }
 
-    // Text in der Mitte
-    Text {
-        y: 55px;
-        text: "Folge " + root.ep_num;
-        color: white;
-        font-size: 28px;
-        font-weight: 800;
+    // Weißes Titel-Schild unten wie auf der DVD
+    Rectangle {
+        x: 6px;
+        y: 144px;
+        width: 248px;
+        height: 35px;
+        background: white;
+        border-radius: 8px;
+
+        Text {
+            text: root.ep_title;
+            color: #1a1100;
+            font-size: 16px;
+            font-weight: 800;
+            overflow: elide;
+        }
     }
 
     area := TouchArea {
@@ -74,23 +93,33 @@ export component MainWindow inherits Window {
     width: 1280px;
     height: 720px;
 
-    // 0 = Hauptmenü, 1-4 = Staffeln, 5 = Optionen
     in-out property <int> current_page: 0;
-    // Unterseite innerhalb einer Staffel (0 = Folge 1-5, 1 = Folge 6-10, usw.)
     in-out property <int> sub_page: 0;
     in-out property <bool> start_fullscreen: true;
 
-    // Berechnet automatisch die maximale Folgenanzahl pro Staffel
+    // Eigenschaften für die 5 sichtbaren Kacheln (werden von Rust beim Blättern befüllt)
+    in-out property <string> title1: "Folge 1";
+    in-out property <string> title2: "Folge 2";
+    in-out property <string> title3: "Folge 3";
+    in-out property <string> title4: "Folge 4";
+    in-out property <string> title5: "Folge 5";
+
+    in-out property <image> img1;
+    in-out property <image> img2;
+    in-out property <image> img3;
+    in-out property <image> img4;
+    in-out property <image> img5;
+
     property <int> max_episodes: current_page == 1 ? 31 :
                                  current_page == 2 ? 26 :
                                  current_page == 3 ? 34 :
                                  current_page == 4 ? 30 : 0;
 
-    // Berechnet, wie viele 5er-Seiten es gibt
     property <int> max_sub_page: Math.floor((max_episodes - 1) / 5);
 
     callback play_episode(int, int, bool);
     callback play_all(int, int, bool);
+    callback load_page(int, int); // Sagt Rust, welche Bilder & Titel geladen werden sollen
 
     // ==========================================
     // SEITE 0: HAUPTMENÜ
@@ -102,15 +131,15 @@ export component MainWindow inherits Window {
             width: 100%; height: 100%; image-fit: fill;
         }
 
-        MenuButton { x: 750px; y: 140px; label: "Staffel 1 (31 Folgen)"; clicked => { sub_page = 0; current_page = 1; } }
-        MenuButton { x: 750px; y: 220px; label: "Staffel 2: Pigs at Work (26)"; clicked => { sub_page = 0; current_page = 2; } }
-        MenuButton { x: 750px; y: 300px; label: "Staffel 3: Third Act (34)"; clicked => { sub_page = 0; current_page = 3; } }
-        MenuButton { x: 750px; y: 380px; label: "Staffel 4: 4th Street (30)"; clicked => { sub_page = 0; current_page = 4; } }
+        MenuButton { x: 750px; y: 140px; label: "Staffel 1 (31 Folgen)"; clicked => { sub_page = 0; current_page = 1; root.load_page(1, 0); } }
+        MenuButton { x: 750px; y: 220px; label: "Staffel 2: Pigs at Work (26)"; clicked => { sub_page = 0; current_page = 2; root.load_page(2, 0); } }
+        MenuButton { x: 750px; y: 300px; label: "Staffel 3: Third Act (34)"; clicked => { sub_page = 0; current_page = 3; root.load_page(3, 0); } }
+        MenuButton { x: 750px; y: 380px; label: "Staffel 4: 4th Street (30)"; clicked => { sub_page = 0; current_page = 4; root.load_page(4, 0); } }
         MenuButton { x: 750px; y: 500px; label: "Optionen"; clicked => { current_page = 5; } }
     }
 
     // ==========================================
-    // SEITE 1 BIS 4: EPISODEN-AUSWAHL (5ER-LAYOUT)
+    // SEITE 1 BIS 4: EPISODEN-AUSWAHL
     // ==========================================
     if current_page >= 1 && current_page <= 4 : Rectangle {
         width: 100%; height: 100%;
@@ -119,7 +148,6 @@ export component MainWindow inherits Window {
             width: 100%; height: 100%; image-fit: fill;
         }
 
-        // Überschrift oben
         Text {
             x: 60px; y: 35px;
             text: current_page == 1 ? "STAFFEL 1 - EPISODE SELECTIONS" :
@@ -128,72 +156,77 @@ export component MainWindow inherits Window {
             color: white; font-size: 34px; font-weight: 900;
         }
 
-        // "PLAY ALL EPISODES" oben rechts wie auf der DVD
         MenuButton {
             x: 960px; y: 30px; width: 260px; height: 50px;
             label: "PLAY ALL";
             clicked => { root.play_all(root.current_page, root.max_episodes, root.start_fullscreen); }
         }
 
-        // --- OBERE REIHE (2 Kacheln: Folge 1 & 2 der aktuellen Seite) ---
+        // --- OBERE REIHE (2 Kacheln) ---
         EpisodeTile {
-            x: 420px; y: 130px;
+            x: 420px; y: 120px;
             ep_num: (sub_page * 5) + 1;
             max_eps: root.max_episodes;
+            ep_title: root.title1;
+            thumbnail: root.img1;
             clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
         }
         EpisodeTile {
-            x: 730px; y: 130px;
+            x: 730px; y: 120px;
             ep_num: (sub_page * 5) + 2;
             max_eps: root.max_episodes;
+            ep_title: root.title2;
+            thumbnail: root.img2;
             clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
         }
 
-        // --- UNTERE REIHE (3 Kacheln: Folge 3, 4 & 5 der aktuellen Seite) ---
+        // --- UNTERE REIHE (3 Kacheln) ---
         EpisodeTile {
-            x: 260px; y: 340px;
+            x: 260px; y: 335px;
             ep_num: (sub_page * 5) + 3;
             max_eps: root.max_episodes;
+            ep_title: root.title3;
+            thumbnail: root.img3;
             clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
         }
         EpisodeTile {
-            x: 560px; y: 340px;
+            x: 560px; y: 335px;
             ep_num: (sub_page * 5) + 4;
             max_eps: root.max_episodes;
+            ep_title: root.title4;
+            thumbnail: root.img4;
             clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
         }
         EpisodeTile {
-            x: 860px; y: 340px;
+            x: 860px; y: 335px;
             ep_num: (sub_page * 5) + 5;
             max_eps: root.max_episodes;
+            ep_title: root.title5;
+            thumbnail: root.img5;
             clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
         }
 
-        // --- UNTERE STEUERUNG: PFEILE & ZURÜCK ---
-        // Pfeil Zurück («)
+        // --- UNTERE STEUERUNG ---
         MenuButton {
             x: 430px; y: 580px; width: 100px; height: 55px;
             visible: sub_page > 0;
             label: "«";
-            clicked => { sub_page -= 1; }
+            clicked => { sub_page -= 1; root.load_page(root.current_page, root.sub_page); }
         }
 
-        // Zurück zum Hauptmenü (grüner/gelber Umkehrpfeil in der Mitte)
         MenuButton {
             x: 560px; y: 580px; width: 160px; height: 55px;
             label: "Menü";
             clicked => { current_page = 0; }
         }
 
-        // Pfeil Weiter (»)
         MenuButton {
             x: 750px; y: 580px; width: 100px; height: 55px;
             visible: sub_page < max_sub_page;
             label: "»";
-            clicked => { sub_page += 1; }
+            clicked => { sub_page += 1; root.load_page(root.current_page, root.sub_page); }
         }
 
-        // Seitenanzeige unten rechts (z. B. Seite 1 / 7)
         Text {
             x: 1080px; y: 595px;
             text: "Seite " + (sub_page + 1) + " / " + (max_sub_page + 1);
@@ -218,7 +251,7 @@ export component MainWindow inherits Window {
 
         Text {
             x: 60px; y: 250px;
-            text: "Ordner-Struktur für deine Videos:\nvideos\\staffel1\\folge1.mp4 (bis folge31.mp4)\nvideos\\staffel2\\folge1.mp4 (bis folge26.mp4)\nvideos\\staffel3\\folge1.mp4 (bis folge34.mp4)\nvideos\\staffel4\\folge1.mp4 (bis folge30.mp4)";
+            text: "So fügst du eigene Vorschaubilder & Namen hinzu:\n1. Bild als 'folge1.jpg' oder 'folge1.png' in videos\\staffel1\\ legen\n2. Textdatei 'titel.txt' in videos\\staffel1\\ erstellen (1 Titel pro Zeile)";
             color: #cccccc; font-size: 22px;
         }
 
