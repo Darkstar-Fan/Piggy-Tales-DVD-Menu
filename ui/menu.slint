@@ -2,8 +2,8 @@ component MenuButton inherits Rectangle {
     in property <string> label;
     callback clicked;
 
-    width: 380px;
-    height: 60px;
+    width: 390px;
+    height: 58px;
     background: area.has-hover ? #ffe600 : #ffcc00;
     border-radius: 14px;
     border-width: 4px;
@@ -12,7 +12,7 @@ component MenuButton inherits Rectangle {
     Text {
         text: root.label;
         color: #1a1100;
-        font-size: 24px;
+        font-size: 23px;
         font-weight: 800;
     }
 
@@ -30,27 +30,24 @@ component EpisodeTile inherits Rectangle {
 
     visible: ep_num <= max_eps;
 
-    width: 260px;
-    height: 185px;
+    width: 250px;
+    height: 180px;
     background: area.has-hover ? #3b6e38 : #244a22;
     border-radius: 14px;
     border-width: area.has-hover ? 5px : 3px;
     border-color: area.has-hover ? #ffe600 : #162e15;
 
     Image {
-        x: 6px;
-        y: 6px;
-        width: 248px;
-        height: 135px;
+        x: 6px; y: 6px;
+        width: 238px; height: 130px;
         source: root.thumbnail;
         image-fit: cover;
     }
 
+    // Nummer-Schild links über dem Bild
     Rectangle {
-        x: 10px;
-        y: 102px;
-        width: 40px;
-        height: 34px;
+        x: 10px; y: 98px;
+        width: 40px; height: 32px;
         background: #ffcc00;
         border-radius: 8px;
         border-width: 2px;
@@ -58,16 +55,15 @@ component EpisodeTile inherits Rectangle {
         Text {
             text: root.ep_num;
             color: #1a1100;
-            font-size: 18px;
+            font-size: 17px;
             font-weight: 900;
         }
     }
 
+    // Weißes Titel-Schild unten
     Rectangle {
-        x: 6px;
-        y: 144px;
-        width: 248px;
-        height: 35px;
+        x: 6px; y: 140px;
+        width: 238px; height: 34px;
         background: white;
         border-radius: 8px;
 
@@ -86,14 +82,17 @@ component EpisodeTile inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
-    title: "Piggy Tales DVD-Menü";
-    // Startet das Menü direkt im echten Vollbildmodus!
+    title: "Angry Birds DVD-Collection";
     full-screen: root.menu_fullscreen;
 
     in-out property <bool> menu_fullscreen: true;
-    in-out property <int> current_page: 0;
+    // 0 = Serien-Startseite, 1 = Piggy Tales Staffeln, 2 = Toons Staffeln, 3 = Folgen-Ansicht, 4 = Optionen
+    in-out property <int> screen_mode: 0;
+    // Kategorie-ID: 1..4 = Piggy Tales S1-S4, 11..13 = Toons S1-S3, 20 = Bonus/Extras
+    in-out property <int> active_category: 1;
     in-out property <int> sub_page: 0;
     in-out property <bool> start_fullscreen: true;
+    in-out property <bool> music_enabled: true;
 
     in-out property <string> title1: "Folge 1";
     in-out property <string> title2: "Folge 2";
@@ -107,159 +106,180 @@ export component MainWindow inherits Window {
     in-out property <image> img4;
     in-out property <image> img5;
 
-    property <int> max_episodes: current_page == 1 ? 31 :
-                                 current_page == 2 ? 26 :
-                                 current_page == 3 ? 34 :
-                                 current_page == 4 ? 30 : 0;
+    property <int> max_episodes: active_category == 1 ? 31 :
+                                 active_category == 2 ? 26 :
+                                 active_category == 3 ? 34 :
+                                 active_category == 4 ? 30 :
+                                 active_category == 11 ? 52 :
+                                 active_category == 12 ? 26 :
+                                 active_category == 13 ? 26 :
+                                 active_category == 20 ? 15 : 0;
 
     property <int> max_sub_page: Math.floor((max_episodes - 1) / 5);
 
     callback play_episode(int, int, bool);
     callback play_all(int, int, bool);
+    callback play_random(bool);
     callback load_page(int, int);
+    callback toggle_music(bool);
     callback quit_app();
 
     // ==========================================
-    // SEITE 0: HAUPTMENÜ
+    // STARTSEITE 0: SERIEN-AUSWAHL
     // ==========================================
-    if current_page == 0 : Rectangle {
+    if screen_mode == 0 : Rectangle {
         width: 100%; height: 100%;
         Image {
             source: @image-url("assets/hintergrund.jpg");
             width: 100%; height: 100%; image-fit: fill;
         }
 
-        MenuButton { x: 750px; y: 140px; label: "Staffel 1 (31 Folgen)"; clicked => { sub_page = 0; current_page = 1; root.load_page(1, 0); } }
-        MenuButton { x: 750px; y: 220px; label: "Staffel 2: Pigs at Work (26)"; clicked => { sub_page = 0; current_page = 2; root.load_page(2, 0); } }
-        MenuButton { x: 750px; y: 300px; label: "Staffel 3: Third Act (34)"; clicked => { sub_page = 0; current_page = 3; root.load_page(3, 0); } }
-        MenuButton { x: 750px; y: 380px; label: "Staffel 4: 4th Street (30)"; clicked => { sub_page = 0; current_page = 4; root.load_page(4, 0); } }
-        MenuButton { x: 750px; y: 480px; label: "Optionen"; clicked => { current_page = 5; } }
-        MenuButton { x: 750px; y: 560px; label: "Beenden"; clicked => { root.quit_app(); } }
+        MenuButton { x: 750px; y: 120px; label: "Piggy Tales (Staffel 1–4)"; clicked => { screen_mode = 1; } }
+        MenuButton { x: 750px; y: 200px; label: "Angry Birds Toons (Staffel 1–3)"; clicked => { screen_mode = 2; } }
+        MenuButton { x: 750px; y: 280px; label: "Bonus & Extras"; clicked => { active_category = 20; sub_page = 0; screen_mode = 3; root.load_page(20, 0); } }
+        MenuButton { x: 750px; y: 360px; label: "Zufalls-Folge starten"; clicked => { root.play_random(root.start_fullscreen); } }
+        MenuButton { x: 750px; y: 460px; label: "Optionen"; clicked => { screen_mode = 4; } }
+        MenuButton { x: 750px; y: 540px; label: "Beenden"; clicked => { root.quit_app(); } }
     }
 
     // ==========================================
-    // SEITE 1 BIS 4: EPISODEN-AUSWAHL
+    // SEITE 1: PIGGY TALES STAFFEL-AUSWAHL
     // ==========================================
-    if current_page >= 1 && current_page <= 4 : Rectangle {
+    if screen_mode == 1 : Rectangle {
         width: 100%; height: 100%;
-        Image {
-            source: @image-url("assets/hintergrund.jpg");
-            width: 100%; height: 100%; image-fit: fill;
-        }
+        Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
+
+        MenuButton { x: 750px; y: 130px; label: "Staffel 1 (31 Folgen)"; clicked => { active_category = 1; sub_page = 0; screen_mode = 3; root.load_page(1, 0); } }
+        MenuButton { x: 750px; y: 210px; label: "Staffel 2: Pigs at Work (26)"; clicked => { active_category = 2; sub_page = 0; screen_mode = 3; root.load_page(2, 0); } }
+        MenuButton { x: 750px; y: 290px; label: "Staffel 3: Third Act (34)"; clicked => { active_category = 3; sub_page = 0; screen_mode = 3; root.load_page(3, 0); } }
+        MenuButton { x: 750px; y: 370px; label: "Staffel 4: 4th Street (30)"; clicked => { active_category = 4; sub_page = 0; screen_mode = 3; root.load_page(4, 0); } }
+        MenuButton { x: 750px; y: 490px; label: "← Serien-Auswahl"; clicked => { screen_mode = 0; } }
+    }
+
+    // ==========================================
+    // SEITE 2: ANGRY BIRDS TOONS STAFFEL-AUSWAHL
+    // ==========================================
+    if screen_mode == 2 : Rectangle {
+        width: 100%; height: 100%;
+        Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
+
+        MenuButton { x: 750px; y: 150px; label: "Toons Staffel 1 (52 Folgen)"; clicked => { active_category = 11; sub_page = 0; screen_mode = 3; root.load_page(11, 0); } }
+        MenuButton { x: 750px; y: 230px; label: "Toons Staffel 2 (26 Folgen)"; clicked => { active_category = 12; sub_page = 0; screen_mode = 3; root.load_page(12, 0); } }
+        MenuButton { x: 750px; y: 310px; label: "Toons Staffel 3 (26 Folgen)"; clicked => { active_category = 13; sub_page = 0; screen_mode = 3; root.load_page(13, 0); } }
+        MenuButton { x: 750px; y: 450px; label: "← Serien-Auswahl"; clicked => { screen_mode = 0; } }
+    }
+
+    // ==========================================
+    // SEITE 3: EPISODEN-AUSWAHL (5ER-LAYOUT)
+    // ==========================================
+    if screen_mode == 3 : Rectangle {
+        width: 100%; height: 100%;
+        Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
 
         Text {
-            x: 60px; y: 35px;
-            text: current_page == 1 ? "STAFFEL 1 - EPISODE SELECTIONS" :
-                  current_page == 2 ? "STAFFEL 2 - PIGS AT WORK" :
-                  current_page == 3 ? "STAFFEL 3 - THIRD ACT" : "STAFFEL 4 - 4TH STREET";
-            color: white; font-size: 34px; font-weight: 900;
+            x: 110px; y: 35px;
+            text: active_category == 1 ? "PIGGY TALES - STAFFEL 1" :
+                  active_category == 2 ? "PIGGY TALES - STAFFEL 2" :
+                  active_category == 3 ? "PIGGY TALES - STAFFEL 3" :
+                  active_category == 4 ? "PIGGY TALES - STAFFEL 4" :
+                  active_category == 11 ? "ANGRY BIRDS TOONS - STAFFEL 1" :
+                  active_category == 12 ? "ANGRY BIRDS TOONS - STAFFEL 2" :
+                  active_category == 13 ? "ANGRY BIRDS TOONS - STAFFEL 3" : "BONUS & EXTRAS";
+            color: white; font-size: 32px; font-weight: 900;
         }
 
         MenuButton {
-            x: 960px; y: 30px; width: 260px; height: 50px;
+            x: 930px; y: 30px; width: 240px; height: 50px;
             label: "PLAY ALL";
-            clicked => { root.play_all(root.current_page, root.max_episodes, root.start_fullscreen); }
+            clicked => { root.play_all(root.active_category, root.max_episodes, root.start_fullscreen); }
         }
 
         // --- OBERE REIHE (2 Kacheln) ---
         EpisodeTile {
             x: 420px; y: 120px;
-            ep_num: (sub_page * 5) + 1;
-            max_eps: root.max_episodes;
-            ep_title: root.title1;
-            thumbnail: root.img1;
-            clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
+            ep_num: (sub_page * 5) + 1; max_eps: root.max_episodes;
+            ep_title: root.title1; thumbnail: root.img1;
+            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
         }
         EpisodeTile {
-            x: 730px; y: 120px;
-            ep_num: (sub_page * 5) + 2;
-            max_eps: root.max_episodes;
-            ep_title: root.title2;
-            thumbnail: root.img2;
-            clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
+            x: 710px; y: 120px;
+            ep_num: (sub_page * 5) + 2; max_eps: root.max_episodes;
+            ep_title: root.title2; thumbnail: root.img2;
+            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
         }
 
         // --- UNTERE REIHE (3 Kacheln) ---
         EpisodeTile {
-            x: 260px; y: 335px;
-            ep_num: (sub_page * 5) + 3;
-            max_eps: root.max_episodes;
-            ep_title: root.title3;
-            thumbnail: root.img3;
-            clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
+            x: 280px; y: 330px;
+            ep_num: (sub_page * 5) + 3; max_eps: root.max_episodes;
+            ep_title: root.title3; thumbnail: root.img3;
+            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
         }
         EpisodeTile {
-            x: 560px; y: 335px;
-            ep_num: (sub_page * 5) + 4;
-            max_eps: root.max_episodes;
-            ep_title: root.title4;
-            thumbnail: root.img4;
-            clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
+            x: 565px; y: 330px;
+            ep_num: (sub_page * 5) + 4; max_eps: root.max_episodes;
+            ep_title: root.title4; thumbnail: root.img4;
+            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
         }
         EpisodeTile {
-            x: 860px; y: 335px;
-            ep_num: (sub_page * 5) + 5;
-            max_eps: root.max_episodes;
-            ep_title: root.title5;
-            thumbnail: root.img5;
-            clicked(ep) => { root.play_episode(root.current_page, ep, root.start_fullscreen); }
+            x: 850px; y: 330px;
+            ep_num: (sub_page * 5) + 5; max_eps: root.max_episodes;
+            ep_title: root.title5; thumbnail: root.img5;
+            clicked(ep) => { root.play_episode(root.active_category, ep, root.start_fullscreen); }
         }
 
         // --- UNTERE STEUERUNG ---
         MenuButton {
-            x: 430px; y: 580px; width: 100px; height: 55px;
+            x: 440px; y: 575px; width: 100px; height: 55px;
             visible: sub_page > 0;
             label: "«";
-            clicked => { sub_page -= 1; root.load_page(root.current_page, root.sub_page); }
+            clicked => { sub_page -= 1; root.load_page(root.active_category, root.sub_page); }
         }
 
         MenuButton {
-            x: 560px; y: 580px; width: 160px; height: 55px;
-            label: "Menü";
-            clicked => { current_page = 0; }
-        }
-
-        MenuButton {
-            x: 750px; y: 580px; width: 100px; height: 55px;
-            visible: sub_page < max_sub_page;
-            label: "»";
-            clicked => { sub_page += 1; root.load_page(root.current_page, root.sub_page); }
-        }
-
-        Text {
-            x: 1080px; y: 595px;
-            text: "Seite " + (sub_page + 1) + " / " + (max_sub_page + 1);
-            color: white; font-size: 24px; font-weight: 800;
-        }
-    }
-
-    // ==========================================
-    // SEITE 5: OPTIONEN
-    // ==========================================
-    if current_page == 5 : Rectangle {
-        width: 100%; height: 100%;
-        background: #1b3b1a;
-
-        Text { x: 60px; y: 40px; text: "Einstellungen / Optionen"; color: white; font-size: 40px; font-weight: 800; }
-
-        MenuButton {
-            x: 60px; y: 140px; width: 550px;
-            label: root.menu_fullscreen ? "Menü-Vollbild: AN" : "Menü-Vollbild: AUS (Fenster)";
-            clicked => { root.menu_fullscreen = !root.menu_fullscreen; }
-        }
-
-        MenuButton {
-            x: 60px; y: 220px; width: 550px;
-            label: root.start_fullscreen ? "Video-Vollbild: AN" : "Video-Vollbild: AUS";
-            clicked => { root.start_fullscreen = !root.start_fullscreen; }
-        }
-
-        Text {
-            x: 60px; y: 310px;
-            text: "Tipp für Videos ohne störende Leiste:\nInstalliere den kostenlosen VLC Media Player – dein Programm nutzt ihn automatisch\nohne Titel-Einblendung und kehrt nach der Folge direkt ins Menü zurück!";
-            color: #cccccc; font-size: 20px;
-        }
-
-        MenuButton { x: 60px; y: 600px; width: 250px; label: "← Zurück"; clicked => { current_page = 0; } }
-    }
+            x: 570px; y: 575px; width: 160px; height: 55px;
+            label: "Zurück";
+            clicked => {
+screen_mode = active_category <= 4 ? 1 : active_category <= 13 ? 2 : 0;
+}
+}
+MenuButton {
+x: 760px; y: 575px; width: 100px; height: 55px;
+visible: sub_page < max_sub_page;
+label: "»";
+clicked => { sub_page += 1; root.load_page(root.active_category, root.sub_page); }
+}
+Text {
+x: 1030px; y: 590px;
+text: "Seite " + (sub_page + 1) + " / " + (max_sub_page + 1);
+color: white; font-size: 24px; font-weight: 800;
+}
+}
+// ==========================================
+// SEITE 4: OPTIONEN
+// ==========================================
+if screen_mode == 4 : Rectangle {
+width: 100%; height: 100%;
+background: #1b3b1a;
+Text { x: 110px; y: 40px; text: "Einstellungen / Optionen"; color: white; font-size: 38px; font-weight: 800; }
+MenuButton {
+x: 110px; y: 140px; width: 520px;
+label: root.menu_fullscreen ? "Menü-Vollbild: AN" : "Menü-Vollbild: AUS (Fenster)";
+clicked => { root.menu_fullscreen = !root.menu_fullscreen; }
+}
+MenuButton {
+x: 110px; y: 220px; width: 520px;
+label: root.start_fullscreen ? "Video-Vollbild: AN" : "Video-Vollbild: AUS";
+clicked => { root.start_fullscreen = !root.start_fullscreen; }
+}
+MenuButton {
+x: 110px; y: 300px; width: 520px;
+label: root.music_enabled ? "Menü-Musik (musik.mp3): AN" : "Menü-Musik (musik.mp3): AUS";
+clicked => {
+root.music_enabled = !root.music_enabled;
+root.toggle_music(root.music_enabled);
+}
+}
+MenuButton { x: 110px; y: 520px; width: 250px; label: "← Hauptmenü"; clicked => { screen_mode = 0; } }
+}
 }
