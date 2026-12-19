@@ -37,7 +37,6 @@ component EpisodeTile inherits Rectangle {
     border-width: area.has-hover ? 5px : 3px;
     border-color: area.has-hover ? #ffe600 : #162e15;
 
-    // Vorschaubild der Folge (füllt den oberen Bereich)
     Image {
         x: 6px;
         y: 6px;
@@ -47,7 +46,6 @@ component EpisodeTile inherits Rectangle {
         image-fit: cover;
     }
 
-    // Nummer-Schild links über dem Bild
     Rectangle {
         x: 10px;
         y: 102px;
@@ -65,7 +63,6 @@ component EpisodeTile inherits Rectangle {
         }
     }
 
-    // Weißes Titel-Schild unten wie auf der DVD
     Rectangle {
         x: 6px;
         y: 144px;
@@ -90,14 +87,14 @@ component EpisodeTile inherits Rectangle {
 
 export component MainWindow inherits Window {
     title: "Piggy Tales DVD-Menü";
-    width: 1280px;
-    height: 720px;
+    // Startet das Menü direkt im echten Vollbildmodus!
+    full-screen: root.menu_fullscreen;
 
+    in-out property <bool> menu_fullscreen: true;
     in-out property <int> current_page: 0;
     in-out property <int> sub_page: 0;
     in-out property <bool> start_fullscreen: true;
 
-    // Eigenschaften für die 5 sichtbaren Kacheln (werden von Rust beim Blättern befüllt)
     in-out property <string> title1: "Folge 1";
     in-out property <string> title2: "Folge 2";
     in-out property <string> title3: "Folge 3";
@@ -119,7 +116,8 @@ export component MainWindow inherits Window {
 
     callback play_episode(int, int, bool);
     callback play_all(int, int, bool);
-    callback load_page(int, int); // Sagt Rust, welche Bilder & Titel geladen werden sollen
+    callback load_page(int, int);
+    callback quit_app();
 
     // ==========================================
     // SEITE 0: HAUPTMENÜ
@@ -135,7 +133,8 @@ export component MainWindow inherits Window {
         MenuButton { x: 750px; y: 220px; label: "Staffel 2: Pigs at Work (26)"; clicked => { sub_page = 0; current_page = 2; root.load_page(2, 0); } }
         MenuButton { x: 750px; y: 300px; label: "Staffel 3: Third Act (34)"; clicked => { sub_page = 0; current_page = 3; root.load_page(3, 0); } }
         MenuButton { x: 750px; y: 380px; label: "Staffel 4: 4th Street (30)"; clicked => { sub_page = 0; current_page = 4; root.load_page(4, 0); } }
-        MenuButton { x: 750px; y: 500px; label: "Optionen"; clicked => { current_page = 5; } }
+        MenuButton { x: 750px; y: 480px; label: "Optionen"; clicked => { current_page = 5; } }
+        MenuButton { x: 750px; y: 560px; label: "Beenden"; clicked => { root.quit_app(); } }
     }
 
     // ==========================================
@@ -244,15 +243,21 @@ export component MainWindow inherits Window {
         Text { x: 60px; y: 40px; text: "Einstellungen / Optionen"; color: white; font-size: 40px; font-weight: 800; }
 
         MenuButton {
-            x: 60px; y: 150px; width: 550px;
-            label: root.start_fullscreen ? "Vollbild beim Start: AN" : "Vollbild beim Start: AUS";
+            x: 60px; y: 140px; width: 550px;
+            label: root.menu_fullscreen ? "Menü-Vollbild: AN" : "Menü-Vollbild: AUS (Fenster)";
+            clicked => { root.menu_fullscreen = !root.menu_fullscreen; }
+        }
+
+        MenuButton {
+            x: 60px; y: 220px; width: 550px;
+            label: root.start_fullscreen ? "Video-Vollbild: AN" : "Video-Vollbild: AUS";
             clicked => { root.start_fullscreen = !root.start_fullscreen; }
         }
 
         Text {
-            x: 60px; y: 250px;
-            text: "So fügst du eigene Vorschaubilder & Namen hinzu:\n1. Bild als 'folge1.jpg' oder 'folge1.png' in videos\\staffel1\\ legen\n2. Textdatei 'titel.txt' in videos\\staffel1\\ erstellen (1 Titel pro Zeile)";
-            color: #cccccc; font-size: 22px;
+            x: 60px; y: 310px;
+            text: "Tipp für Videos ohne störende Leiste:\nInstalliere den kostenlosen VLC Media Player – dein Programm nutzt ihn automatisch\nohne Titel-Einblendung und kehrt nach der Folge direkt ins Menü zurück!";
+            color: #cccccc; font-size: 20px;
         }
 
         MenuButton { x: 60px; y: 600px; width: 250px; label: "← Zurück"; clicked => { current_page = 0; } }
