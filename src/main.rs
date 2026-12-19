@@ -73,19 +73,19 @@ const DEFAULT_CHARACTERS: &[CharacterEntry] = &[
 
 fn get_folder_for_category(cat: i32) -> &'static str {
     match cat {
-        1 => "videos\\staffel1",
-        2 => "videos\\staffel2",
-        3 => "videos\\staffel3",
-        4 => "videos\\staffel4",
-        11 => "videos\\toons_staffel1",
-        12 => "videos\\toons_staffel2",
-        13 => "videos\\toons_staffel3",
-        14 => "videos\\stella_staffel1",
-        15 => "videos\\stella_staffel2",
-        16 => "videos\\blues",
-        20 => "videos\\extras",
-        30 => "videos\\filme",
-        _ => "videos\\staffel1",
+        1 => "videos/staffel1",
+        2 => "videos/staffel2",
+        3 => "videos/staffel3",
+        4 => "videos/staffel4",
+        11 => "videos/toons_staffel1",
+        12 => "videos/toons_staffel2",
+        13 => "videos/toons_staffel3",
+        14 => "videos/stella_staffel1",
+        15 => "videos/stella_staffel2",
+        16 => "videos/blues",
+        20 => "videos/extras",
+        30 => "videos/filme",
+        _ => "videos/staffel1",
     }
 }
 
@@ -149,7 +149,6 @@ fn start_video_or_playlist(
     video_vol_percent: i32,
     music_sink: &Arc<Mutex<Option<Sink>>>,
 ) {
-    // Pausiert die Menü-Musik während das Video läuft
     if let Ok(guard) = music_sink.lock() {
         if let Some(sink) = guard.as_ref() {
             sink.pause();
@@ -157,8 +156,8 @@ fn start_video_or_playlist(
     }
 
     let vlc_paths = [
-        "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
-        "C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe",
+        "C:/Program Files/VideoLAN/VLC/vlc.exe",
+        "C:/Program Files (x86)/VideoLAN/VLC/vlc.exe",
     ];
 
     let found_vlc = vlc_paths.iter().find(|p| Path::new(p).exists());
@@ -177,7 +176,6 @@ fn start_video_or_playlist(
         }
 
         if let Ok(mut child) = Command::new(vlc).args(&args).spawn() {
-            // Wartet im Hintergrund, bis VLC geschlossen wird -> startet Menü-Musik automatisch wieder!
             let sink_resume = Arc::clone(music_sink);
             thread::spawn(move || {
                 let _ = child.wait();
@@ -221,14 +219,14 @@ fn load_image_from_paths(jpg_path: &str, png_path: &str) -> Image {
 fn load_thumbnail(cat: i32, episode: i32) -> Image {
     let folder = get_folder_for_category(cat);
     let prefix = if cat == 30 { "film" } else { "folge" };
-    let jpg_path = format!("{}\\{}{}.jpg", folder, prefix, episode);
-    let png_path = format!("{}\\{}{}.png", folder, prefix, episode);
+    let jpg_path = format!("{}/{}{}.jpg", folder, prefix, episode);
+    let png_path = format!("{}/{}{}.png", folder, prefix, episode);
     load_image_from_paths(&jpg_path, &png_path)
 }
 
 fn load_title(cat: i32, episode: i32) -> String {
     let folder = get_folder_for_category(cat);
-    let txt_path = format!("{}\\titel.txt", folder);
+    let txt_path = format!("{}/titel.txt", folder);
     if let Ok(content) = fs::read_to_string(txt_path) {
         let lines: Vec<&str> = content.lines().collect();
         let idx = (episode - 1) as usize;
@@ -269,35 +267,34 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_title1(load_title(cat, base + 1).into());
             ui.set_title2(load_title(cat, base + 2).into());
             ui.set_title3(load_title(cat, base + 3).into());
-ui.set_title4(load_title(cat, base + 4).into());
-ui.set_title5(load_title(cat, base + 5).into());
-ui.set_img1(load_thumbnail(cat, base + 1));
-ui.set_img2(load_thumbnail(cat, base + 2));
-ui.set_img3(load_thumbnail(cat, base + 3));
-ui.set_img4(load_thumbnail(cat, base + 4));
-ui.set_img5(load_thumbnail(cat, base + 5));
-}
-});
-// Lädt einen Charakter ins Buch (Standard-Daten + optionale eigene Bilder/Texte in lexikon)
-let ui_char = ui.as_weak();
-ui.on_load_character(move |idx| {
-if let Some(ui) = ui_char.upgrade() {
+            ui.set_title4(load_title(cat, base + 4).into());
+            ui.set_title5(load_title(cat, base + 5).into());
+
+            ui.set_img1(load_thumbnail(cat, base + 1));
+            ui.set_img2(load_thumbnail(cat, base + 2));
+            ui.set_img3(load_thumbnail(cat, base + 3));
+            ui.set_img4(load_thumbnail(cat, base + 4));
+            ui.set_img5(load_thumbnail(cat, base + 5));
+        }
+    });
+
+    let ui_char = ui.as_weak();
+    ui.on_load_character(move |idx| {
+        if let Some(ui) = ui_char.upgrade() {
 let i = idx as usize;
 let num = i + 1;
-// Optionales eigenes Bild aus lexikon\char1.jpg oder char1.png
 let img = load_image_from_paths(
-&format!("lexikon\char{}.jpg", num),
-&format!("lexikon\char{}.png", num),
+&format!("lexikon/char{}.jpg", num),
+&format!("lexikon/char{}.png", num),
 );
 ui.set_char_img(img);
-// Optionaler eigener Text aus lexikon\char1.txt (Zeile 1=Name, 2=Herkunft, 3=Rolle, Rest=Text)
-let custom_txt = format!("lexikon\char{}.txt", num);
+let custom_txt = format!("lexikon/char{}.txt", num);
 if let Ok(content) = fs::read_to_string(custom_txt) {
 let lines: Vec<&str> = content.lines().collect();
 if lines.len() >= 4 {
-ui.set_char_name(lines.into());
-ui.set_char_origin(lines.into());
-ui.set_char_role(lines.into());
+ui.set_char_name(lines[0].into());
+ui.set_char_origin(lines[1].into());
+ui.set_char_role(lines[2].into());
 ui.set_char_bio(lines[3..].join("\n").into());
 return;
 }
@@ -310,7 +307,6 @@ ui.set_char_bio(c.bio.into());
 }
 }
 });
-// Minispiel 1: Neue Zufalls-Position für das Goldene Ei
 let ui_egg = ui.as_weak();
 ui.on_new_egg_round(move || {
 if let Some(ui) = ui_egg.upgrade() {
@@ -321,7 +317,6 @@ ui.set_egg_x(rx);
 ui.set_egg_y(ry);
 }
 });
-// Minispiel 2: Greifautomat wählt einen Gewinn & passende Episoden-Empfehlung
 let ui_claw = ui.as_weak();
 ui.on_roll_claw_prize(move || {
 if let Some(ui) = ui_claw.upgrade() {
@@ -345,7 +340,7 @@ let sink_ep = Arc::clone(&music_sink);
 ui.on_play_episode(move |cat, episode, fullscreen, video_vol| {
 let folder = get_folder_for_category(cat);
 let prefix = if cat == 30 { "film" } else { "folge" };
-let video_path = format!("{}\{}{}.mp4", folder, prefix, episode);
+let video_path = format!("{}/{}{}.mp4", folder, prefix, episode);
 start_video_or_playlist(&video_path, fullscreen, video_vol, &sink_ep);
 });
 let sink_all = Arc::clone(&music_sink);
@@ -374,7 +369,7 @@ let mut available_videos = Vec::new();
 for cat in all_cats {
 let folder = get_folder_for_category(cat);
 for ep in 1..=70 {
-let p = format!("{}\folge{}.mp4", folder, ep);
+let p = format!("{}/folge{}.mp4", folder, ep);
 if Path::new(&p).exists() {
 available_videos.push(p);
 }
