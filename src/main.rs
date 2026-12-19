@@ -8,24 +8,33 @@ use std::process::Command;
 slint::include_modules!();
 
 fn start_video_or_playlist(path: &str, fullscreen: bool) {
-    if fullscreen {
-        let vlc_result = Command::new("C:\\Program Files\\VideoLAN\\VLC\\vlc.exe")
-            .args([path, "--fullscreen"])
-            .spawn();
+    // Prüft die beiden Standard-Installationsorte von VLC auf Windows
+    let vlc_paths = [
+        "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe",
+    ];
 
-        if vlc_result.is_err() {
-            let _ = Command::new("cmd")
-                .args(["/C", "start", "", path])
-                .spawn();
+    let found_vlc = vlc_paths.iter().find(|p| Path::new(p).exists());
+
+    if let Some(vlc) = found_vlc {
+        let mut args = vec![
+            path,
+            "--no-video-title-show", // Blendet den Dateinamen unten nicht ein
+            "--play-and-exit", // Schließt das Video am Ende automatisch -> zurück zum Menü!
+            "--no-osd", // Versteckt störende On-Screen-Einblendungen
+        ];
+        if fullscreen {
+            args.push("--fullscreen");
         }
+        let _ = Command::new(vlc).args(&args).spawn();
     } else {
+        // Fallback auf Windows-Standardplayer, falls VLC nicht installiert ist
         let _ = Command::new("cmd")
             .args(["/C", "start", "", path])
             .spawn();
     }
 }
 
-// Lädt ein Vorschaubild (folgeX.jpg oder folgeX.png) aus dem Staffel-Ordner
 fn load_thumbnail(season: i32, episode: i32) -> Image {
     let jpg_path = format!("videos\\staffel{}\\folge{}.jpg", season, episode);
     let png_path = format!("videos\\staffel{}\\folge{}.png", season, episode);
@@ -52,7 +61,6 @@ fn load_thumbnail(season: i32, episode: i32) -> Image {
     Image::default()
 }
 
-// Liest den Folgentitel aus der titel.txt (Zeile 1 = Folge 1, usw.)
 fn load_title(season: i32, episode: i32) -> String {
     let txt_path = format!("videos\\staffel{}\\titel.txt", season);
     if let Ok(content) = fs::read_to_string(txt_path) {
@@ -69,7 +77,6 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     let ui_handle = ui.as_weak();
 
-    // Lädt beim Öffnen oder Blättern automatisch die 5 Bilder & Namen
     ui.on_load_page(move |season, sub_page| {
         if let Some(ui) = ui_handle.upgrade() {
             let base = sub_page * 5;
@@ -104,5 +111,11 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // Beendet das Programm sauber über den "Beenden"-Button
+    ui.on_quit_app(|| {
+        std::process::exit(0);
+    });
+
     ui.run()
 }
+
