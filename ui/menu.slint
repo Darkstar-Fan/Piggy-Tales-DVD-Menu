@@ -1,48 +1,130 @@
-import { Button } from "std-widgets.slint";
+component MenuButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+
+    width: 380px;
+    height: 65px;
+    background: area.has-hover ? #ffe600 : #ffcc00;
+    border-radius: 14px;
+    border-width: 4px;
+    border-color: #2b1d00;
+
+    Text {
+        text: root.label;
+        color: #1a1100;
+        font-size: 24px;
+        font-weight: 800;
+    }
+
+    area := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
 
 export component MainWindow inherits Window {
     title: "Piggy Tales DVD-Menü";
     width: 1280px;
     height: 720px;
 
-    callback play_episode(int);
+    // 0 = Hauptmenü, 1 = Staffel 1, 2 = Staffel 2, 3 = Staffel 3, 4 = Staffel 4, 5 = Optionen
+    in-out property <int> current_page: 0;
+    in-out property <bool> start_fullscreen: true;
 
-    // Dein Menü-Hintergrundbild (muss im Ordner 'ui/assets/' liegen)
-    Image {
-        source: @image-url("assets/hintergrund.png");
-        width: 100%;
-        height: 100%;
-        image-fit: fill;
+    // Sendet Staffelnummer, Folgennummer und Vollbild-Option an Rust
+    callback play_episode(int, int, bool);
+
+    // ==========================================
+    // SEITE 0: HAUPTMENÜ
+    // ==========================================
+    if current_page == 0 : Rectangle {
+        width: 100%; height: 100%;
+        Image {
+            source: @image-url("assets/hintergrund.png");
+            width: 100%; height: 100%; image-fit: fill;
+        }
+
+        MenuButton { x: 750px; y: 140px; label: "Staffel 1"; clicked => { current_page = 1; } }
+        MenuButton { x: 750px; y: 225px; label: "Staffel 2: Pigs at Work"; clicked => { current_page = 2; } }
+        MenuButton { x: 750px; y: 310px; label: "Staffel 3: Third Act"; clicked => { current_page = 3; } }
+        MenuButton { x: 750px; y: 395px; label: "Staffel 4: 4th Street"; clicked => { current_page = 4; } }
+        MenuButton { x: 750px; y: 510px; label: "Optionen"; clicked => { current_page = 5; } }
     }
 
-    // Beispiel-Kachel für Folge 1 (Position & Größe frei anpassbar)
-    TouchArea {
-        x: 150px;
-        y: 220px;
-        width: 280px;
-        height: 160px;
-        clicked => { root.play_episode(1); }
-
-        // Gelber Leuchtrahmen, wenn du mit der Maus drüberfährst
-        Rectangle {
-            border-width: parent.has-hover ? 5px : 0px;
-            border-color: #ffdd00;
-            border-radius: 8px;
+    // ==========================================
+    // SEITE 1: STAFFEL 1
+    // ==========================================
+    if current_page == 1 : Rectangle {
+        width: 100%; height: 100%;
+        Image {
+            // Hier kannst du später dein eigenes Bild für Staffel 1 eintragen (z. B. "assets/staffel1.png")
+            source: @image-url("assets/hintergrund.png");
+            width: 100%; height: 100%; image-fit: fill;
         }
+
+        Text { x: 60px; y: 40px; text: "Staffel 1 - Episoden"; color: white; font-size: 38px; font-weight: 800; }
+
+        MenuButton { x: 750px; y: 150px; label: "Folge 1"; clicked => { root.play_episode(1, 1, root.start_fullscreen); } }
+        MenuButton { x: 750px; y: 235px; label: "Folge 2"; clicked => { root.play_episode(1, 2, root.start_fullscreen); } }
+        MenuButton { x: 750px; y: 320px; label: "Folge 3"; clicked => { root.play_episode(1, 3, root.start_fullscreen); } }
+        MenuButton { x: 750px; y: 405px; label: "Folge 4"; clicked => { root.play_episode(1, 4, root.start_fullscreen); } }
+
+        MenuButton { x: 60px; y: 600px; width: 250px; label: "← Hauptmenü"; clicked => { current_page = 0; } }
     }
 
-    // Beispiel-Kachel für Folge 2
-    TouchArea {
-        x: 500px;
-        y: 220px;
-        width: 280px;
-        height: 160px;
-        clicked => { root.play_episode(2); }
-
-        Rectangle {
-            border-width: parent.has-hover ? 5px : 0px;
-            border-color: #ffdd00;
-            border-radius: 8px;
+    // ==========================================
+    // SEITE 2: STAFFEL 2
+    // ==========================================
+    if current_page == 2 : Rectangle {
+        width: 100%; height: 100%;
+        Image {
+            source: @image-url("assets/hintergrund.png");
+            width: 100%; height: 100%; image-fit: fill;
         }
+
+        Text { x: 60px; y: 40px; text: "Staffel 2 - Pigs at Work"; color: white; font-size: 38px; font-weight: 800; }
+
+        MenuButton { x: 750px; y: 150px; label: "Folge 1"; clicked => { root.play_episode(2, 1, root.start_fullscreen); } }
+        MenuButton { x: 750px; y: 235px; label: "Folge 2"; clicked => { root.play_episode(2, 2, root.start_fullscreen); } }
+
+        MenuButton { x: 60px; y: 600px; width: 250px; label: "← Hauptmenü"; clicked => { current_page = 0; } }
+    }
+
+    // ==========================================
+    // SEITE 3 & 4 (Kurzfassung - erweiterbar wie oben)
+    // ==========================================
+    if current_page == 3 || current_page == 4 : Rectangle {
+        width: 100%; height: 100%;
+        Image { source: @image-url("assets/hintergrund.png"); width: 100%; height: 100%; image-fit: fill; }
+        Text { x: 60px; y: 40px; text: current_page == 3 ? "Staffel 3 - Third Act" : "Staffel 4 - 4th Street"; color: white; font-size: 38px; font-weight: 800; }
+
+        MenuButton { x: 750px; y: 150px; label: "Folge 1"; clicked => { root.play_episode(current_page, 1, root.start_fullscreen); } }
+        MenuButton { x: 750px; y: 235px; label: "Folge 2"; clicked => { root.play_episode(current_page, 2, root.start_fullscreen); } }
+
+        MenuButton { x: 60px; y: 600px; width: 250px; label: "← Hauptmenü"; clicked => { current_page = 0; } }
+    }
+
+    // ==========================================
+    // SEITE 5: OPTIONEN
+    // ==========================================
+    if current_page == 5 : Rectangle {
+        width: 100%; height: 100%;
+        background: #1b3b1a;
+
+        Text { x: 60px; y: 40px; text: "Einstellungen / Optionen"; color: white; font-size: 40px; font-weight: 800; }
+
+        MenuButton {
+            x: 60px; y: 150px; width: 550px;
+            label: root.start_fullscreen ? "Vollbild beim Start: AN" : "Vollbild beim Start: AUS";
+            clicked => { root.start_fullscreen = !root.start_fullscreen; }
+        }
+
+        Text {
+            x: 60px; y: 250px;
+            text: "Ordner-Struktur für deine Videos:\nvideos/staffel1/folge1.mp4\nvideos/staffel2/folge1.mp4";
+            color: #cccccc; font-size: 22px;
+        }
+
+        MenuButton { x: 60px; y: 600px; width: 250px; label: "← Zurück"; clicked => { current_page = 0; } }
     }
 }
+
