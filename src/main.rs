@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Instant;
 
 slint::include_modules!();
 
@@ -190,12 +191,45 @@ fn play_jukebox_song(
     None
 }
 
+fn get_resume_file_path() -> PathBuf {
+    std::env::temp_dir().join("gbox_resume_state.txt")
+}
+
+fn read_resume_state() -> Option<(i32, i32, u64)> {
+    let path = get_resume_file_path();
+    if let Ok(content) = fs::read_to_string(path) {
+        let parts: Vec<&str> = content.trim().split('|').collect();
+        if parts.len() == 3 {
+            if let (Ok(cat), Ok(num), Ok(secs)) = (
+                parts[0].parse::<i32>(),
+                parts[1].parse::<i32>(),
+                parts[2].parse::<u64>(),
+            ) {
+                if secs >= 10 {
+                    return Some((cat, num, secs));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn format_resume_label(cat: i32, num: i32, secs: u64) -> String {
+    let title = load_title(cat, num);
+    let mins = secs / 60;
+    let rem_secs = secs % 60;
+    format!("{} ({:02}:{:02})", title, mins, rem_secs)
+}
+
 fn start_video_or_playlist(
     path: &str,
     fullscreen: bool,
     video_vol_percent: i32,
+    start_seconds: u64,
+    track_resume: Option<(i32, i32)>,
     bg_sink: &Arc<Mutex<Option<Sink>>>,
     jb_sink: &Arc<Mutex<Option<Sink>>>,
+    ui_weak: slint::Weak<MainWindow>,
 ) {
     if let Ok(guard) = bg_sink.lock() {
         if let Some(sink) = guard.as_ref() {
@@ -224,72 +258,89 @@ fn start_video_or_playlist(
             "--no-osd".to_string(),
             gain_arg,
         ];
+        if start_seconds > 0 {
+            args.push(format!("--start-time={}", start_seconds));
+        }
         if fullscreen {
             args.push("--fullscreen".to_string());
         }
+
+        let start_time = Instant::now();
 
         if let Ok(mut child) = Command::new(vlc).args(&args).spawn() {
             let sink_resume = Arc::clone(bg_sink);
             thread::spawn(move || {
                 let _ = child.wait();
-                if let Ok(guard) = sink_resume.lock() {
-                    if let Some(sink) = guard.as_ref() {
-                        sink.play();
-                    }
-                }
-            });
-        }
-    } else {
-        let _ = Command::new("cmd")
-            .args(["/C", "start", "", path])
-            .spawn();
-    }
-}
 
+                if let Some((cat, num)) = track_resume {
+                    let elapsed = start_time.elapsed().as_secs();
+                    let total_secs = (start_seconds + elapsed).saturating_sub(3);
+                    if total_secs >= 10 {
+                        let data = format!("{}|{}|{}", cat, num, total_secs);
+                        let _ = fs::write(get_resume_file_path(), data);
+                        let label = format_resume_label(cat, num, total_secs);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(u) = ui_weak.
+u.set_has_resume(true);
+u.set_resume_label(label.into());
+}
+});
+}
+}
+if let Ok(guard) = sink_resume.lock() {
+if let Some(sink) = guard.as_ref() {
+sink.play();
+}
+}
+});
+}
+} else {
+let _ = Command::new("cmd")
+.args(["/C", "start", "", path])
+.spawn();
+}
+}
 fn load_image_from_paths(jpg_path: &str, png_path: &str) -> Image {
-    let chosen_path = if Path::new(jpg_path).exists() {
-        Some(jpg_path)
-    } else if Path::new(png_path).exists() {
-        Some(png_path)
-    } else {
-        None
-    };
-
-    if let Some(p) = chosen_path {
-        if let Ok(img) = image::open(p) {
-            let rgba = img.to_rgba8();
-            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                rgba.as_raw(),
-                rgba.width(),
-                rgba.height(),
-            );
-            return Image::from_rgba8(buffer);
-        }
-    }
-    Image::default()
+let chosen_path = if Path::new(jpg_path).exists() {
+Some(jpg_path)
+} else if Path::new(png_path).exists() {
+Some(png_path)
+} else {
+None
+};
+if let Some(p) = chosen_path {
+if let Ok(img) = image::open(p) {
+let rgba = img.to_rgba8();
+let buffer = SharedPixelBuffer::::clone_from_slice(
+rgba.as_raw(),
+rgba.width(),
+rgba.height(),
+);
+return Image::from_rgba8(buffer);
 }
-
+}
+Image::default()
+}
 fn load_thumbnail(cat: i32, num: i32) -> Image {
-    let folder = get_folder_for_category(cat);
-    let prefix = get_prefix_for_category(cat);
-    let jpg_path = format!("{}/{}{}.jpg", folder, prefix, num);
-    let png_path = format!("{}/{}{}.png", folder, prefix, num);
-    load_image_from_paths(&jpg_path, &png_path)
+let folder = get_folder_for_category(cat);
+let prefix = get_prefix_for_category(cat);
+let jpg_path = format!("{}/{}{}.jpg", folder, prefix, num);
+let png_path = format!("{}/{}{}.png", folder, prefix, num);
+load_image_from_paths(&jpg_path, &png_path)
 }
-
 fn load_title(cat: i32, num: i32) -> String {
-    let folder = get_folder_for_category(cat);
-    let txt_path = format!("{}/titel.txt", folder);
-    if let Ok(content) = fs::read_to_string(txt_path) {
-        let lines: Vec<&str> = content.lines().collect();
-        let idx = (num - 1) as usize;
-        if idx < lines.len() && !lines[idx].trim().is_empty() {
-            return lines[idx].trim().to_string();
-        }
-    }
-    match cat {
-        30 => format!("Angry Birds Film {}", num),
-        40 => format!("Lied {}", num),
+let folder = get_folder_for_category(cat);
+let txt_path = format!("{}/titel.txt", folder);
+if let Ok(content) = fs::read_to_string(txt_path) {
+let lines: Vec<&str> = content.lines().collect();
+let idx = (num - 1) as usize;
+if idx < lines.len() && !lines[idx].trim().is_empty() {
+return lines[idx].trim().to_string();
+}
+}
+match cat {
+30 => format!("Angry Birds Film {}", num),
+40 => format!("Lied {}", num),
 50 => format!("Spiel {}", num),
 _ => format!("Folge {}", num),
 }
@@ -298,12 +349,11 @@ fn main() -> Result<(), slint::PlatformError> {
 let ui = MainWindow::new()?;
 let (_stream, stream_handle) = OutputStream::try_default().unwrap();
 let stream_handle = Arc::new(stream_handle);
-let bg_music_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
-    let jukebox_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
-    let current_jb_num: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(None));
-
-    let bg_tracks = Arc::new(collect_bg_music_tracks());
-    let current_track_idx: Arc<Mutex<Option<usize>>> =
+let bg_music_sink: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
+let jukebox_sink: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
+let current_jb_num: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
+let bg_tracks = Arc::new(collect_bg_music_tracks());
+let current_track_idx: Arc<Mutex<Option>> =
 Arc::new(Mutex::new(if bg_tracks.is_empty() { None } else { Some(0) }));
 let initial_name = start_track_at_index(
 &bg_tracks,
@@ -313,6 +363,10 @@ let initial_name = start_track_at_index(
 &bg_music_sink,
 );
 ui.set_current_track_name(initial_name.into());
+if let Some((cat, num, secs)) = read_resume_state() {
+ui.set_has_resume(true);
+ui.set_resume_label(format_resume_label(cat, num, secs).into());
+}
 let ui_handle = ui.as_weak();
 ui.on_load_page(move |cat, sub_page| {
 if let Some(ui) = ui_handle.upgrade() {
@@ -358,7 +412,6 @@ ui.set_char_bio(c.bio.into());
 }
 }
 });
-// Klick auf eine Kachel: Video abspielen, Lied in der Musikbox starten ODER Spiel starten
 let bg_sel = Arc::clone(&bg_music_sink);
 let jb_sel = Arc::clone(&jukebox_sink);
 let jb_num_sel = Arc::clone(&current_jb_num);
@@ -366,7 +419,6 @@ let sh_sel = Arc::clone(&stream_handle);
 let ui_sel = ui.as_weak();
 ui.on_select_tile(move |cat, num, fullscreen, video_vol| {
 if cat == 40 {
-// Musikbox: Lied abspielen
 let (vol, loop_on) = ui_sel
 .upgrade()
 .map(|u| (u.get_menu_volume(), u.get_jukebox_loop()))
@@ -379,7 +431,6 @@ u.set_jukebox_is_playing(true);
 }
 }
 } else if cat == 50 {
-// Spiele-Launcher: spielX.lnk, spielX.exe oder spielX.bat starten
 if let Ok(guard) = bg_sel.lock() {
 if let Some(sink) = guard.as_ref() {
 sink.pause();
@@ -404,14 +455,54 @@ break;
 }
 }
 } else {
-// Serien, Kinofilme oder Extras im VLC-Player starten
 let folder = get_folder_for_category(cat);
 let prefix = get_prefix_for_category(cat);
 let video_path = format!("{}/{}{}.mp4", folder, prefix, num);
-start_video_or_playlist(&video_path, fullscreen, video_vol, &bg_sel, &jb_sel);
+let resume_target = if cat == 20 || cat == 30 {
+Some((cat, num))
+} else {
+None
+};
+start_video_or_playlist(
+&video_path,
+fullscreen,
+video_vol,
+0,
+resume_target,
+&bg_sel,
+&jb_sel,
+ui_sel.clone(),
+);
 }
 });
-// Musikbox Play/Pause
+let bg_res = Arc::clone(&bg_music_sink);
+let jb_res = Arc::clone(&jukebox_sink);
+let ui_res = ui.as_weak();
+ui.on_resume_last_video(move |fullscreen, video_vol| {
+if let Some((cat, num, secs)) = read_resume_state() {
+let folder = get_folder_for_category(cat);
+let prefix = get_prefix_for_category(cat);
+let video_path = format!("{}/{}{}.mp4", folder, prefix, num);
+start_video_or_playlist(
+&video_path,
+fullscreen,
+video_vol,
+secs,
+Some((cat, num)),
+&bg_res,
+&jb_res,
+ui_res.clone(),
+);
+}
+});
+let ui_reset = ui.as_weak();
+ui.on_reset_resume(move || {
+let _ = fs::remove_file(get_resume_file_path());
+if let Some(u) = ui_reset.upgrade() {
+u.set_has_resume(false);
+u.set_resume_label("".into());
+}
+});
 let jb_pause = Arc::clone(&jukebox_sink);
 let ui_jb_pause = ui.as_weak();
 ui.on_jukebox_toggle_pause(move || {
@@ -431,7 +522,6 @@ u.set_jukebox_is_playing(false);
 }
 }
 });
-// Musikbox Stopp (setzt Hintergrundmusik wieder fort)
 let jb_stop = Arc::clone(&jukebox_sink);
 let bg_resume = Arc::clone(&bg_music_sink);
 let ui_jb_stop = ui.as_weak();
@@ -451,7 +541,6 @@ sink.play();
 }
 }
 });
-// Musikbox Loop umschalten
 let bg_loop = Arc::clone(&bg_music_sink);
 let jb_loop = Arc::clone(&jukebox_sink);
 let jb_num_loop = Arc::clone(&current_jb_num);
@@ -468,9 +557,9 @@ u.set_jukebox_is_playing(true);
 }
 }
 });
-// PLAY ALL für Serien/Filme/Extras
 let bg_all = Arc::clone(&bg_music_sink);
 let jb_all = Arc::clone(&jukebox_sink);
+let ui_all = ui.as_weak();
 ui.on_play_all(move |cat, max_eps, fullscreen, video_vol| {
 let folder = get_folder_for_category(cat);
 let prefix = get_prefix_for_category(cat);
@@ -485,19 +574,28 @@ playlist.push_str(&format!("{}\n", full_video_path.display()));
 let temp_playlist = std::env::temp_dir().join(format!("dvd_playlist_{}.m3u", cat));
 if fs::write(&temp_playlist, playlist).is_ok() {
 if let Some(p_str) = temp_playlist.to_str() {
-start_video_or_playlist(p_str, fullscreen, video_vol, &bg_all, &jb_all);
+start_video_or_playlist(
+p_str,
+fullscreen,
+video_vol,
+0,
+None,
+&bg_all,
+&jb_all,
+ui_all.clone(),
+);
 }
 }
 });
-// Zufalls-Folge
 let bg_rnd = Arc::clone(&bg_music_sink);
 let jb_rnd = Arc::clone(&jukebox_sink);
+let ui_rnd = ui.as_weak();
 ui.on_play_random(move |fullscreen, video_vol| {
 let all_cats = vec![1, 2, 3, 4, 11, 12, 13, 14, 15, 16, 20];
 let mut available_videos = Vec::new();
 for cat in all_cats {
 let folder = get_folder_for_category(cat);
-for ep in 1..=70 {
+for ep in 1..=300 {
 let p = format!("{}/folge{}.mp4", folder, ep);
 if Path::new(&p).exists() {
 available_videos.push(p);
@@ -505,10 +603,18 @@ available_videos.push(p);
 }
 }
 if let Some(chosen) = available_videos.choose(&mut rand::thread_rng()) {
-start_video_or_playlist(chosen, fullscreen, video_vol, &bg_rnd, &jb_rnd);
+start_video_or_playlist(
+chosen,
+fullscreen,
+video_vol,
+0,
+None,
+&bg_rnd,
+&jb_rnd,
+ui_rnd.clone(),
+);
 }
 });
-// Hintergrundmusik wechseln
 let tracks_clone = Arc::clone(&bg_tracks);
 let idx_clone = Arc::clone(&current_track_idx);
 let sink_next = Arc::clone(&bg_music_sink);
@@ -535,7 +641,6 @@ if let Some(u) = ui_music.upgrade() {
 u.set_current_track_name(new_name.into());
 }
 });
-// Lautstärke für Hintergrundmusik und Musikbox regeln
 let sink_vol = Arc::clone(&bg_music_sink);
 let jb_vol = Arc::clone(&jukebox_sink);
 ui.on_change_menu_volume(move |new_vol| {
