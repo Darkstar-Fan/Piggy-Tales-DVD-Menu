@@ -298,11 +298,12 @@ fn main() -> Result<(), slint::PlatformError> {
 let ui = MainWindow::new()?;
 let (_stream, stream_handle) = OutputStream::try_default().unwrap();
 let stream_handle = Arc::new(stream_handle);
-let bg_music_sink: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
-let jukebox_sink: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
-let current_jb_num: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
-let bg_tracks = Arc::new(collect_bg_music_tracks());
-let current_track_idx: Arc<Mutex<Option>> =
+let bg_music_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
+    let jukebox_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
+    let current_jb_num: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(None));
+
+    let bg_tracks = Arc::new(collect_bg_music_tracks());
+    let current_track_idx: Arc<Mutex<Option<usize>>> =
 Arc::new(Mutex::new(if bg_tracks.is_empty() { None } else { Some(0) }));
 let initial_name = start_track_at_index(
 &bg_tracks,
