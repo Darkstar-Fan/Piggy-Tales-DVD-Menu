@@ -47,7 +47,7 @@ component EpisodeTile inherits Rectangle {
 
     Rectangle {
         x: 10px; y: 98px;
-        width: 44px; height: 32px;
+        width: 52px; height: 32px;
         background: #ffcc00;
         border-radius: 8px;
         border-width: 2px;
@@ -85,13 +85,7 @@ export component MainWindow inherits Window {
     full-screen: root.menu_fullscreen;
 
     in-out property <bool> menu_fullscreen: true;
-    // 0 = Hauptmenü, 1 = Serien-Auswahl, 2 = Piggy Tales Staffeln, 3 = Toons Staffeln,
-    // 4 = Stella/Blues Staffeln, 6 = Kachel-Ansicht (Folgen/Filme/Extras/Musikbox/Spiele),
-    // 7 = Charakter-Buch, 11 = Optionen & Audio
     in-out property <int> screen_mode: 0;
-
-    // Kategorien: 1..4 = Piggy Tales, 11..13 = Toons, 14..15 = Stella, 16 = Blues,
-    // 20 = Extras (70), 30 = Filme (3), 40 = Musikbox (100), 50 = Spiele-Launcher (30)
     in-out property <int> active_category: 1;
     in-out property <int> sub_page: 0;
     in-out property <bool> start_fullscreen: true;
@@ -105,6 +99,10 @@ export component MainWindow inherits Window {
     in-out property <string> jukebox_now_playing: "Kein Lied aktiv";
     in-out property <bool> jukebox_is_playing: false;
     in-out property <bool> jukebox_loop: false;
+
+    // Fortsetzen-Status (für lange Videos in Extras & Kinofilmen)
+    in-out property <bool> has_resume: false;
+    in-out property <string> resume_label: "";
 
     // 5 Kacheln pro Seite
     in-out property <string> title1: "Platz 1";
@@ -128,6 +126,7 @@ export component MainWindow inherits Window {
     in-out property <string> char_bio: "";
     in-out property <image> char_img;
 
+    // Extras (20) jetzt auf 300 Plätze erweitert!
     property <int> max_episodes: active_category == 1 ? 31 :
                                  active_category == 2 ? 26 :
                                  active_category == 3 ? 34 :
@@ -138,7 +137,7 @@ export component MainWindow inherits Window {
                                  active_category == 14 ? 13 :
                                  active_category == 15 ? 13 :
                                  active_category == 16 ? 30 :
-                                 active_category == 20 ? 70 :
+                                 active_category == 20 ? 300 :
                                  active_category == 30 ? 3 :
                                  active_category == 40 ? 100 :
                                  active_category == 50 ? 30 : 0;
@@ -146,6 +145,8 @@ export component MainWindow inherits Window {
     property <int> max_sub_page: max_episodes > 0 ? Math.floor((max_episodes - 1) / 5) : 0;
 
     callback select_tile(int, int, bool, int);
+    callback resume_last_video(bool, int);
+    callback reset_resume();
     callback play_all(int, int, bool, int);
     callback play_random(bool, int);
     callback load_page(int, int);
@@ -153,25 +154,30 @@ export component MainWindow inherits Window {
     callback next_track();
     callback change_menu_volume(int);
 
-    // Musikbox-Steuerung
     callback jukebox_toggle_pause();
     callback jukebox_stop();
     callback jukebox_toggle_loop(bool);
-
     callback quit_app();
 
     // ==========================================
-    // STARTSEITE 0: HAUPTMENÜ (9 BUTTONS)
+    // STARTSEITE 0: HAUPTMENÜ
     // ==========================================
     if screen_mode == 0 : Rectangle {
         width: 100%; height: 100%;
         Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
 
+        // Direkt-Fortsetzen-Button auch auf der Startseite, wenn ein langes Video pausiert wurde!
+        if root.has_resume : MenuButton {
+            x: 110px; y: 559px; width: 580px; height: 54px;
+            label: "▶ Weiterschauen: " + root.resume_label;
+            clicked => { root.resume_last_video(root.start_fullscreen, root.video_volume); }
+        }
+
         MenuButton { x: 750px; y: 55px; label: "Serien (Piggy Tales, Toons...)"; clicked => { screen_mode = 1; } }
         MenuButton { x: 750px; y: 118px; label: "Kinofilme (Angry Birds 1–3)"; clicked => { active_category = 30; sub_page = 0; screen_mode = 6; root.load_page(30, 0); } }
         MenuButton { x: 750px; y: 181px; label: "Spiele-Launcher (30 Plätze)"; clicked => { active_category = 50; sub_page = 0; screen_mode = 6; root.load_page(50, 0); } }
         MenuButton { x: 750px; y: 244px; label: "Musikbox (100 Plätze)"; clicked => { active_category = 40; sub_page = 0; screen_mode = 6; root.load_page(40, 0); } }
-        MenuButton { x: 750px; y: 307px; label: "Bonus & Extras (70 Plätze)"; clicked => { active_category = 20; sub_page = 0; screen_mode = 6; root.load_page(20, 0); } }
+        MenuButton { x: 750px; y: 307px; label: "Bonus & Extras (300 Plätze)"; clicked => { active_category = 20; sub_page = 0; screen_mode = 6; root.load_page(20, 0); } }
         MenuButton { x: 750px; y: 370px; label: "Charakter-Buch"; clicked => { char_index = 0; screen_mode = 7; root.load_character(0); } }
         MenuButton { x: 750px; y: 433px; label: "Zufalls-Folge starten"; clicked => { root.play_random(root.start_fullscreen, root.video_volume); } }
         MenuButton { x: 750px; y: 496px; label: "Optionen & Audio"; clicked => { screen_mode = 11; } }
@@ -220,17 +226,17 @@ export component MainWindow inherits Window {
     }
 
     // ==========================================
-    // SEITE 4: STELLA STAFFELN
-    // ==========================================
-    if screen_mode == 4 : Rectangle {
-        width: 100%; height: 100%;
+// SEITE 4: STELLA STAFFELN
+// ==========================================
+if screen_mode == 4 : Rectangle {
+width: 100%; height: 100%;
 Image { source: @image-url("assets/hintergrund.jpg"); width: 100%; height: 100%; image-fit: fill; }
 MenuButton { x: 750px; y: 180px; label: "Stella Staffel 1 (13 Folgen)"; clicked => { active_category = 14; sub_page = 0; screen_mode = 6; root.load_page(14, 0); } }
 MenuButton { x: 750px; y: 260px; label: "Stella Staffel 2 (13 Folgen)"; clicked => { active_category = 15; sub_page = 0; screen_mode = 6; root.load_page(15, 0); } }
 MenuButton { x: 750px; y: 400px; label: "← Serien-Auswahl"; clicked => { screen_mode = 1; } }
 }
 // ==========================================
-// SEITE 6: 5ER-KACHEL-ANSICHT (FOLGEN / FILME / MUSIKBOX / SPIELE)
+// SEITE 6: 5ER-KACHEL-ANSICHT
 // ==========================================
 if screen_mode == 6 : Rectangle {
 width: 100%; height: 100%;
@@ -249,16 +255,22 @@ active_category == 15 ? "ANGRY BIRDS STELLA - STAFFEL 2" :
 active_category == 16 ? "ANGRY BIRDS BLUES" :
 active_category == 30 ? "ANGRY BIRDS KINOFILME" :
 active_category == 40 ? "MUSIKBOX (100 PLÄTZE)" :
-active_category == 50 ? "SPIELE-LAUNCHER (30 PLÄTZE)" : "BONUS & EXTRAS";
-color: white; font-size: 30px; font-weight: 900;
+active_category == 50 ? "SPIELE-LAUNCHER (30 PLÄTZE)" : "BONUS & EXTRAS (300)";
+color: white; font-size: 28px; font-weight: 900;
 }
-// PLAY ALL nur bei Videos/Serien/Filmen anzeigen
+// FORTSETZEN-BUTTON (erscheint bei Bonus & Extras (20) und Kinofilmen (30))
+if (active_category == 20 || active_category == 30) && root.has_resume : MenuButton {
+x: 490px; y: 30px; width: 420px; height: 48px;
+label: "Fortsetzen: " + root.resume_label;
+clicked => { root.resume_last_video(root.start_fullscreen, root.video_volume); }
+}
+// PLAY ALL bei Serien/Filmen/Extras
 if active_category != 40 && active_category != 50 : MenuButton {
 x: 930px; y: 30px; width: 240px; height: 48px;
 label: "PLAY ALL";
 clicked => { root.play_all(root.active_category, root.max_episodes, root.start_fullscreen, root.video_volume); }
 }
-// Musikbox-Steuerung oben rechts, wenn Musikbox (40) geöffnet ist
+// Musikbox-Steuerung oben rechts
 if active_category == 40 : Text {
 x: 520px; y: 38px; width: 280px;
 text: "Läuft: " + root.jukebox_now_playing;
@@ -311,14 +323,21 @@ ep_num: (sub_page * 5) + 5; max_eps: root.max_episodes;
 ep_title: root.title5; thumbnail: root.img5;
 clicked(ep) => { root.select_tile(root.active_category, ep, root.start_fullscreen, root.video_volume); }
 }
+// Untere Navigation inklusive Schnellsprung (|« und »|) für die 60 Seiten
 MenuButton {
-x: 440px; y: 575px; width: 100px; height: 55px;
+x: 340px; y: 575px; width: 85px; height: 55px;
+visible: sub_page > 1;
+label: "|«";
+clicked => { sub_page = 0; root.load_page(root.active_category, root.sub_page); }
+}
+MenuButton {
+x: 435px; y: 575px; width: 95px; height: 55px;
 visible: sub_page > 0;
 label: "«";
 clicked => { sub_page -= 1; root.load_page(root.active_category, root.sub_page); }
 }
 MenuButton {
-x: 570px; y: 575px; width: 160px; height: 55px;
+x: 545px; y: 575px; width: 160px; height: 55px;
 label: "Zurück";
 clicked => {
 screen_mode = active_category <= 4 ? 2 :
@@ -328,13 +347,19 @@ active_category == 16 ? 1 : 0;
 }
 }
 MenuButton {
-x: 760px; y: 575px; width: 100px; height: 55px;
+x: 720px; y: 575px; width: 95px; height: 55px;
 visible: sub_page < max_sub_page;
 label: "»";
 clicked => { sub_page += 1; root.load_page(root.active_category, root.sub_page); }
 }
+MenuButton {
+x: 825px; y: 575px; width: 85px; height: 55px;
+visible: sub_page + 1 < max_sub_page;
+label: "»|";
+clicked => { sub_page = max_sub_page; root.load_page(root.active_category, root.sub_page); }
+}
 Text {
-x: 1030px; y: 590px;
+x: 1000px; y: 590px;
 text: "Seite " + (sub_page + 1) + " / " + (max_sub_page + 1);
 color: white; font-size: 24px; font-weight: 800;
 }
@@ -441,6 +466,11 @@ clicked => { if (root.video_volume > 0) { root.video_volume -= 10; } }
 MenuButton {
 x: 585px; y: 425px; width: 80px; height: 50px; label: "+";
 clicked => { if (root.video_volume < 100) { root.video_volume += 10; } }
+}
+if root.has_resume : MenuButton {
+x: 700px; y: 115px; width: 450px;
+label: "Fortsetzen-Stand löschen";
+clicked => { root.reset_resume(); }
 }
 MenuButton { x: 110px; y: 550px; width: 250px; label: "← Hauptmenü"; clicked => { screen_mode = 0; } }
 }
