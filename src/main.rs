@@ -280,13 +280,13 @@ fn start_video_or_playlist(
                         let _ = fs::write(get_resume_file_path(), data);
                         let label = format_resume_label(cat, num, total_secs);
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(u) = ui_weak.
-u.set_has_resume(true);
-u.set_resume_label(label.into());
-}
-});
-}
-}
+                            if let Some(u) = ui_weak.upgrade() {
+                                u.set_has_resume(true);
+                                u.set_resume_label(label.into());
+                            }
+                        });
+                    }
+                }
 if let Ok(guard) = sink_resume.lock() {
 if let Some(sink) = guard.as_ref() {
 sink.play();
