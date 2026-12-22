@@ -368,7 +368,6 @@ let bg_music_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
 
     let bg_tracks = Arc::new(collect_bg_music_tracks());
     let current_track_idx: Arc<Mutex<Option<usize>>> =
-=
 Arc::new(Mutex::new(if bg_tracks.is_empty() { None } else { Some(0) }));
 let initial_name = start_track_at_index(
 &bg_tracks,
