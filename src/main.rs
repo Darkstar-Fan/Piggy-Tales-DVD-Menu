@@ -278,15 +278,15 @@ fn start_video_or_playlist(
                     if total_secs >= 10 {
                         let data = format!("{}|{}|{}", cat, num, total_secs);
                         let _ = fs::write(get_resume_file_path(), data);
-                        let label = format_resume_label(cat, num, total_secs);
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(u) = ui_weak.upgrade() {
-                                u.set_has_resume(true);
-                                u.set_resume_label(label.into());
-                            }
-                        });
-                    }
-                }
+let label = format_resume_label(cat, num, total_secs);
+let _ = slint::invoke_from_event_loop(move || {
+if let Some(u) = ui_weak.upgrade() {
+u.set_has_resume(true);
+u.set_resume_label(label.into());
+}
+});
+}
+}
 if let Ok(guard) = sink_resume.lock() {
 if let Some(sink) = guard.as_ref() {
 sink.play();
@@ -311,7 +311,7 @@ None
 if let Some(p) = chosen_path {
 if let Ok(img) = image::open(p) {
 let rgba = img.to_rgba8();
-let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+let buffer = SharedPixelBuffer::::clone_from_slice(
 rgba.as_raw(),
 rgba.width(),
 rgba.height(),
@@ -345,16 +345,28 @@ match cat {
 _ => format!("Folge {}", num),
 }
 }
+fn apply_page_to_ui(ui: &MainWindow, cat: i32, sub_page: i32) {
+let base = sub_page * 5;
+ui.set_title1(load_title(cat, base + 1).into());
+ui.set_title2(load_title(cat, base + 2).into());
+ui.set_title3(load_title(cat, base + 3).into());
+ui.set_title4(load_title(cat, base + 4).into());
+ui.set_title5(load_title(cat, base + 5).into());
+ui.set_img1(load_thumbnail(cat, base + 1));
+ui.set_img2(load_thumbnail(cat, base + 2));
+ui.set_img3(load_thumbnail(cat, base + 3));
+ui.set_img4(load_thumbnail(cat, base + 4));
+ui.set_img5(load_thumbnail(cat, base + 5));
+}
 fn main() -> Result<(), slint::PlatformError> {
 let ui = MainWindow::new()?;
 let (_stream, stream_handle) = OutputStream::try_default().unwrap();
 let stream_handle = Arc::new(stream_handle);
- let bg_music_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
-    let jukebox_sink: Arc<Mutex<Option<Sink>>> = Arc::new(Mutex::new(None));
-    let current_jb_num: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(None));
-
-    let bg_tracks = Arc::new(collect_bg_music_tracks());
-    let current_track_idx: Arc<Mutex<Option<usize>>> =
+let bg_music_sink: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
+let jukebox_sink: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
+let current_jb_num: Arc<Mutex<Option>> = Arc::new(Mutex::new(None));
+let bg_tracks = Arc::new(collect_bg_music_tracks());
+let current_track_idx: Arc<Mutex<Option>> =
 Arc::new(Mutex::new(if bg_tracks.is_empty() { None } else { Some(0) }));
 let initial_name = start_track_at_index(
 &bg_tracks,
@@ -371,17 +383,7 @@ ui.set_resume_label(format_resume_label(cat, num, secs).into());
 let ui_handle = ui.as_weak();
 ui.on_load_page(move |cat, sub_page| {
 if let Some(ui) = ui_handle.upgrade() {
-let base = sub_page * 5;
-ui.set_title1(load_title(cat, base + 1).into());
-ui.set_title2(load_title(cat, base + 2).into());
-ui.set_title3(load_title(cat, base + 3).into());
-ui.set_title4(load_title(cat, base + 4).into());
-ui.set_title5(load_title(cat, base + 5).into());
-ui.set_img1(load_thumbnail(cat, base + 1));
-ui.set_img2(load_thumbnail(cat, base + 2));
-ui.set_img3(load_thumbnail(cat, base + 3));
-ui.set_img4(load_thumbnail(cat, base + 4));
-ui.set_img5(load_thumbnail(cat, base + 5));
+apply_page_to_ui(&ui, cat, sub_page);
 }
 });
 let ui_char = ui.as_weak();
@@ -476,11 +478,19 @@ ui_sel.clone(),
 );
 }
 });
+// Klick auf "Fortsetzen" -> springt zusätzlich automatisch zur passenden Kategorie & Seite!
 let bg_res = Arc::clone(&bg_music_sink);
 let jb_res = Arc::clone(&jukebox_sink);
 let ui_res = ui.as_weak();
 ui.on_resume_last_video(move |fullscreen, video_vol| {
 if let Some((cat, num, secs)) = read_resume_state() {
+if let Some(u) = ui_res.upgrade() {
+let target_page = (num - 1) / 5;
+u.set_active_category(cat);
+u.set_sub_page(target_page);
+u.set_screen_mode(6);
+apply_page_to_ui(&u, cat, target_page);
+}
 let folder = get_folder_for_category(cat);
 let prefix = get_prefix_for_category(cat);
 let video_path = format!("{}/{}{}.mp4", folder, prefix, num);
@@ -588,6 +598,7 @@ ui_all.clone(),
 }
 }
 });
+// Zufalls-Folge: liest Ordner direkt aus (blitzschnell selbst bei 10.000 Plätzen!)
 let bg_rnd = Arc::clone(&bg_music_sink);
 let jb_rnd = Arc::clone(&jukebox_sink);
 let ui_rnd = ui.as_weak();
@@ -596,10 +607,18 @@ let all_cats = vec![1, 2, 3, 4, 11, 12, 13, 14, 15, 16, 20];
 let mut available_videos = Vec::new();
 for cat in all_cats {
 let folder = get_folder_for_category(cat);
-for ep in 1..=300 {
-let p = format!("{}/folge{}.mp4", folder, ep);
-if Path::new(&p).exists() {
-available_videos.push(p);
+if let Ok(entries) = fs::read_dir(folder) {
+for entry in entries.flatten() {
+let path = entry.path();
+if path.is_file() {
+if let Some(ext) = path.extension() {
+if ext.eq_ignore_ascii_case("mp4") {
+if let Some(s) = path.to_str() {
+available_videos.push(s.to_string());
+}
+}
+}
+}
 }
 }
 }
